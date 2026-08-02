@@ -8,11 +8,11 @@ export type MembershipRole = 'lead' | 'member'
 
 export type RunStatus = 'Queued' | 'Running' | 'Succeeded' | 'Failed' | 'Cancelled'
 
-export type RunTrigger = 'assignment' | 'mention' | 'retry'
+export type RunTrigger = 'assignment' | 'mention'
 
 export type PrState = 'Open' | 'Merged' | 'Closed'
 
-export type EventType = 'plan' | 'tool_call' | 'tool_result' | 'llm_message' | 'status_change' | 'error'
+export type EventType = 'turn' | 'tool_call' | 'tool_result' | 'llm_message' | 'status_change' | 'error' | 'comment'
 
 export type FailureReason =
   | 'worker_lost'

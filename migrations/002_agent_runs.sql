@@ -4,12 +4,12 @@ CREATE TABLE agent_run (
   agent_id integer NOT NULL REFERENCES "user" (user_id),
   status text NOT NULL DEFAULT 'Queued'
     CHECK (status IN ('Queued', 'Running', 'Succeeded', 'Failed', 'Cancelled')),
-  -- TODO: not sure 'retry' is the right term, trying to mean human reassigning after a failed run
-  "trigger" text NOT NULL CHECK ("trigger" IN ('assignment', 'mention', 'retry')),
+  "trigger" text NOT NULL CHECK ("trigger" IN ('assignment', 'mention')),
   branch_name text,
   pr_number integer,
   pr_url text,
   pr_state text CHECK (pr_state IN ('Open', 'Merged', 'Closed')),
+  created_at timestamptz NOT NULL DEFAULT now(),
   started_at timestamptz,
   finished_at timestamptz,
   error_summary text,
@@ -33,7 +33,7 @@ CREATE TABLE run_event (
   seq integer NOT NULL,
   "timestamp" timestamptz NOT NULL DEFAULT now(),
   event_type text NOT NULL
-    CHECK (event_type IN ('plan', 'tool_call', 'tool_result', 'llm_message', 'status_change', 'error')),
+    CHECK (event_type IN ('turn', 'tool_call', 'tool_result', 'llm_message', 'status_change', 'error', 'comment')),
   payload jsonb NOT NULL
 );
 

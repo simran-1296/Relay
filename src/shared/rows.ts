@@ -86,6 +86,7 @@ export interface AgentRunRow {
   pr_number: number | null
   pr_url: string | null
   pr_state: PrState | null
+  created_at: Date
   started_at: Date | null
   finished_at: Date | null
   error_summary: string | null

@@ -59,7 +59,7 @@ export interface UpdateTicketInput {
 }
 
 export async function updateTicket(input: UpdateTicketInput): Promise<TicketRow> {
-  const { rows } = await query<TicketRow>(
+  const [row] = await query<TicketRow>(
     `UPDATE ticket
      SET title = COALESCE($2, title),
          description = COALESCE($3, description),
@@ -70,8 +70,8 @@ export async function updateTicket(input: UpdateTicketInput): Promise<TicketRow>
      RETURNING *`,
     [input.ticketId, input.title ?? null, input.description ?? null, input.status ?? null, input.priority ?? null],
   )
-  if (!rows[0]) throw new Error(`ticket ${input.ticketId} not found`)
-  return rows[0]
+  if (!row) throw new Error(`ticket ${input.ticketId} not found`)
+  return row
 }
 
 export async function listTickets(projectId: number): Promise<TicketRow[]> {

@@ -8,9 +8,9 @@ export interface AddCommentInput {
 }
 
 export async function addComment(input: AddCommentInput): Promise<CommentRow> {
-  const { rows } = await query<CommentRow>(
+  const [row] = await query<CommentRow>(
     'INSERT INTO comment (ticket_id, author_id, body) VALUES ($1, $2, $3) RETURNING *',
     [input.ticketId, input.authorId, input.body],
   )
-  return rows[0]
+  return row
 }

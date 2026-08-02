@@ -1,0 +1,232 @@
+import { pool, query } from '#/db/pool.ts'
+import { createProject } from '#/domain/project.ts'
+import { createTicket } from '#/domain/ticket.ts'
+import { addComment } from '#/domain/comment.ts'
+import type { AgentRunRow, UserRow } from '#/shared/rows.ts'
+
+async function main() {
+  const [human] = await query<UserRow>(
+    `INSERT INTO "user" (username, email, display_name, user_type)
+     VALUES ('simran', 'simran@example.com', 'Simran', 'human')
+     RETURNING *`,
+  )
+  // TODO: set simran's password_hash here once the auth domain function exists, agents stay null on purpose
+
+  const [scout] = await query<UserRow>(
+    `INSERT INTO "user" (username, email, display_name, user_type)
+     VALUES ('scout', 'scout@relay.local', 'Scout', 'agent')
+     RETURNING *`,
+  )
+  await query(
+    `INSERT INTO agent_profile (user_id, model_name, system_prompt, max_turns, token_budget)
+     VALUES ($1, 'claude-sonnet-5', 'You are Scout, an engineering peer working through Relay tickets.', 20, 100000)`,
+    [scout.user_id],
+  )
+
+  const [pixel] = await query<UserRow>(
+    `INSERT INTO "user" (username, email, display_name, user_type)
+     VALUES ('pixel', 'pixel@relay.local', 'Pixel', 'agent')
+     RETURNING *`,
+  )
+  await query(
+    `INSERT INTO agent_profile (user_id, model_name, system_prompt, max_turns, token_budget)
+     VALUES ($1, 'claude-haiku-4-5-20251001', 'You are Pixel, an engineering peer working through Relay tickets.', 20, 100000)`,
+    [pixel.user_id],
+  )
+
+  const project = await createProject({
+    name: 'Relay',
+    key: 'REL',
+    description: 'A throwaway demo project for local development.',
+    githubOwner: 'relay-demo',
+    githubRepo: 'relay-demo-repo',
+    createdBy: human.user_id,
+  })
+
+  // createProject already made simran 'lead'; scout and pixel need membership rows too
+  // or they won't appear in the assignee picker.
+  await query(
+    `INSERT INTO project_membership (project_id, user_id, role) VALUES ($1, $2, 'member'), ($1, $3, 'member')`,
+    [project.project_id, scout.user_id, pixel.user_id],
+  )
+
+  const tickets = [
+    { title: 'Fix login redirect loop', priority: 'High' as const },
+    { title: 'Add empty state to board columns', priority: 'Medium' as const },
+    { title: 'Write onboarding copy for new projects', priority: 'Low' as const },
+    { title: 'Investigate flaky ticket-number test', priority: 'Urgent' as const },
+    { title: 'Tidy up README setup steps', priority: 'None' as const },
+  ]
+
+  const created = []
+  for (const ticket of tickets) {
+    created.push(
+      await createTicket({
+        projectId: project.project_id,
+        title: ticket.title,
+        priority: ticket.priority,
+        creatorId: human.user_id,
+      }),
+    )
+  }
+  const [loginTicket, boardTicket, onboardingTicket, flakyTestTicket] = created
+
+  const now = new Date()
+  const minutesAgo = (minutes: number) => new Date(now.getTime() - minutes * 60_000)
+
+  const [failedRun] = await query<AgentRunRow>(
+    `INSERT INTO agent_run
+       (ticket_id, agent_id, status, "trigger", branch_name, created_at, started_at, finished_at,
+        error_summary, failure_reason, input_tokens, output_tokens, worker_id, heartbeat_at)
+     VALUES ($1, $2, 'Failed', 'assignment', $3, $4, $5, $6, $7, 'worker_lost', $8, $9, $10, $11)
+     RETURNING *`,
+    [
+      loginTicket.ticket_id,
+      scout.user_id,
+      'agent/REL-1-fix-login-redirect-loop',
+      minutesAgo(180),
+      minutesAgo(179),
+      minutesAgo(169),
+      'Worker process stopped sending heartbeats.',
+      8000,
+      1200,
+      'worker-1',
+      minutesAgo(174),
+    ],
+  )
+
+  await query(
+    `INSERT INTO agent_run
+       (ticket_id, agent_id, status, "trigger", branch_name, pr_number, pr_url, pr_state,
+        created_at, started_at, finished_at, input_tokens, output_tokens, worker_id, heartbeat_at)
+     VALUES ($1, $2, 'Succeeded', 'assignment', $3, $4, $5, 'Merged', $6, $7, $8, $9, $10, $11, $12)`,
+    [
+      loginTicket.ticket_id,
+      scout.user_id,
+      'agent/REL-1-fix-login-redirect-loop',
+      41,
+      'https://github.com/relay-demo/relay-demo-repo/pull/41',
+      minutesAgo(150),
+      minutesAgo(149),
+      minutesAgo(140),
+      42000,
+      3100,
+      'worker-2',
+      minutesAgo(141),
+    ],
+  )
+
+  await query('UPDATE ticket SET assignee_id = $1, status = $2 WHERE ticket_id = $3', [
+    scout.user_id,
+    'Done',
+    loginTicket.ticket_id,
+  ])
+
+  const events: Array<[string, unknown]> = [
+    ['status_change', { from: 'Queued', to: 'Running' }],
+    ['turn', { turn: 1 }],
+    ['tool_call', { tool: 'read_file', args: { path: 'src/auth/session.ts' } }],
+    ['tool_result', { tool: 'read_file', summary: 'Found the redirect loop in the callback handler.' }],
+    ['status_change', { from: 'Running', to: 'Failed', failure_reason: 'worker_lost' }],
+  ]
+  for (const [index, [eventType, payload]] of events.entries()) {
+    await query('INSERT INTO run_event (run_id, seq, event_type, payload) VALUES ($1, $2, $3, $4)', [
+      failedRun.run_id,
+      index + 1,
+      eventType,
+      JSON.stringify(payload),
+    ])
+  }
+
+  await query(
+    `INSERT INTO agent_run
+       (ticket_id, agent_id, status, "trigger", branch_name, created_at, started_at, finished_at,
+        error_summary, failure_reason, input_tokens, output_tokens, worker_id, heartbeat_at)
+     VALUES ($1, $2, 'Failed', 'assignment', $3, $4, $5, $6, $7, 'budget_exceeded', $8, $9, $10, $11)`,
+    [
+      boardTicket.ticket_id,
+      pixel.user_id,
+      'agent/REL-2-add-empty-state-to-board-columns',
+      minutesAgo(90),
+      minutesAgo(89),
+      minutesAgo(70),
+      'Token budget exceeded before the run could finish.',
+      95000,
+      8600,
+      'worker-1',
+      minutesAgo(71),
+    ],
+  )
+  await query('UPDATE ticket SET assignee_id = $1, status = $2 WHERE ticket_id = $3', [
+    pixel.user_id,
+    'Todo',
+    boardTicket.ticket_id,
+  ])
+
+  await query(
+    `INSERT INTO agent_run
+       (ticket_id, agent_id, status, "trigger", branch_name, created_at, started_at, finished_at,
+        error_summary, failure_reason, input_tokens, output_tokens, worker_id, heartbeat_at)
+     VALUES ($1, $2, 'Failed', 'assignment', $3, $4, $5, $6, $7, 'max_turns', $8, $9, $10, $11)`,
+    [
+      onboardingTicket.ticket_id,
+      scout.user_id,
+      'agent/REL-3-write-onboarding-copy-for-new-projects',
+      minutesAgo(60),
+      minutesAgo(59),
+      minutesAgo(45),
+      'Reached the maximum number of turns without a terminal result.',
+      61000,
+      4200,
+      'worker-2',
+      minutesAgo(46),
+    ],
+  )
+  await query('UPDATE ticket SET assignee_id = $1, status = $2 WHERE ticket_id = $3', [
+    scout.user_id,
+    'Todo',
+    onboardingTicket.ticket_id,
+  ])
+
+  await query(
+    `INSERT INTO agent_run
+       (ticket_id, agent_id, status, "trigger", branch_name, created_at, started_at,
+        input_tokens, output_tokens, worker_id, heartbeat_at)
+     VALUES ($1, $2, 'Running', 'assignment', $3, $4, $5, $6, $7, $8, $9)`,
+    [
+      flakyTestTicket.ticket_id,
+      pixel.user_id,
+      'agent/REL-4-investigate-flaky-ticket-number-test',
+      minutesAgo(4),
+      minutesAgo(3),
+      15000,
+      1100,
+      'worker-1',
+      minutesAgo(0), // TODO: frozen at seed time, once the janitor exists this goes stale and gets reaped as worker_lost
+    ],
+  )
+  await query('UPDATE ticket SET assignee_id = $1, status = $2 WHERE ticket_id = $3', [
+    pixel.user_id,
+    'In Progress',
+    flakyTestTicket.ticket_id,
+  ])
+
+  await addComment({
+    ticketId: loginTicket.ticket_id,
+    authorId: scout.user_id,
+    body: 'Found the redirect loop in the auth callback. Opened PR #41 with a fix.',
+  })
+  await addComment({
+    ticketId: loginTicket.ticket_id,
+    authorId: human.user_id,
+    body: 'Thanks, looks good, merging.',
+  })
+
+  console.log(`seeded project ${project.key} with ${tickets.length} tickets and 5 agent runs`)
+}
+
+try {
+  await main()
+} finally {
+  await pool.end()
+}

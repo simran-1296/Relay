@@ -1,18 +1,27 @@
 export type UserType = 'human' | 'agent'
 
-export type TicketStatus = 'Backlog' | 'Todo' | 'In Progress' | 'In Review' | 'Done' | 'Cancelled'
+export type TicketStatus =
+  'Backlog' | 'Todo' | 'In Progress' | 'In Review' | 'Done' | 'Cancelled'
 
 export type TicketPriority = 'Urgent' | 'High' | 'Medium' | 'Low' | 'None'
 
 export type MembershipRole = 'lead' | 'member'
 
-export type RunStatus = 'Queued' | 'Running' | 'Succeeded' | 'Failed' | 'Cancelled'
+export type RunStatus =
+  'Queued' | 'Running' | 'Succeeded' | 'Failed' | 'Cancelled'
 
 export type RunTrigger = 'assignment' | 'mention'
 
 export type PrState = 'Open' | 'Merged' | 'Closed'
 
-export type EventType = 'turn' | 'tool_call' | 'tool_result' | 'llm_message' | 'status_change' | 'error' | 'comment'
+export type EventType =
+  | 'turn'
+  | 'tool_call'
+  | 'tool_result'
+  | 'llm_message'
+  | 'status_change'
+  | 'error'
+  | 'comment'
 
 export type FailureReason =
   | 'worker_lost'

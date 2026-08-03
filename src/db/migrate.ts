@@ -3,7 +3,12 @@ import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import pg from 'pg'
 
-const migrationsDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'migrations')
+const migrationsDir = path.join(
+  path.dirname(fileURLToPath(import.meta.url)),
+  '..',
+  '..',
+  'migrations',
+)
 
 const client = new pg.Client({ connectionString: process.env.DATABASE_URL })
 await client.connect()
@@ -15,7 +20,9 @@ await client.query(`
   )
 `)
 
-const { rows: appliedRows } = await client.query('SELECT name FROM schema_migrations')
+const { rows: appliedRows } = await client.query(
+  'SELECT name FROM schema_migrations',
+)
 const applied = new Set(appliedRows.map((row) => row.name))
 
 const files = readdirSync(migrationsDir)
@@ -31,7 +38,9 @@ for (const file of files) {
   await client.query('BEGIN')
   try {
     await client.query(sql)
-    await client.query('INSERT INTO schema_migrations (name) VALUES ($1)', [file])
+    await client.query('INSERT INTO schema_migrations (name) VALUES ($1)', [
+      file,
+    ])
     await client.query('COMMIT')
   } catch (err) {
     await client.query('ROLLBACK')

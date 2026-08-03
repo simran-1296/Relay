@@ -1,3 +1,6 @@
+// Project creation. The project and its creator's lead membership are written in one
+// transaction, so a project cannot exist with nobody able to administer it.
+
 import { pool } from '#/db/pool.ts'
 import type { ProjectRow } from '#/shared/rows.ts'
 

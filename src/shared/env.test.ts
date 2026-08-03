@@ -1,3 +1,5 @@
+// Proves the runner and the env file work, so a later failure means the code is wrong.
+
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 

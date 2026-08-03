@@ -1,3 +1,6 @@
+// Comments on a ticket. Agent activity posts here as ordinary comments, not through a
+// channel of its own.
+
 import { queryOne } from '#/db/pool.ts'
 import type { CommentRow } from '#/shared/rows.ts'
 

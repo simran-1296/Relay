@@ -1,3 +1,6 @@
+// Shared pool and the helpers for statements that stand alone. Each helper takes its
+// own connection, so anything spanning statements must borrow a client instead.
+
 import pg from 'pg'
 
 export const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL })

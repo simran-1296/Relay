@@ -1,3 +1,6 @@
+// Fills a local database with one of every shape the interface has to render: humans
+// and agents, tickets across the statuses, runs in each terminal state.
+
 import { pool, query, queryOne } from '#/db/pool.ts'
 import { createProject } from '#/domain/project.ts'
 import { createTicket } from '#/domain/ticket.ts'
@@ -86,6 +89,7 @@ async function main() {
   const minutesAgo = (minutes: number) =>
     new Date(now.getTime() - minutes * 60_000)
 
+  // Raw SQL rather than the domain function. Seeding must not enqueue real work.
   const failedRun = await queryOne<AgentRunRow>(
     `INSERT INTO agent_run
        (ticket_id, agent_id, status, "trigger", branch_name, created_at, started_at, finished_at,
@@ -107,6 +111,8 @@ async function main() {
     ],
   )
 
+  // A second run on the same ticket. This only inserts because the first one reached a
+  // terminal state.
   await query(
     `INSERT INTO agent_run
        (ticket_id, agent_id, status, "trigger", branch_name, pr_number, pr_url, pr_state,
@@ -156,6 +162,7 @@ async function main() {
     )
   }
 
+  // Tokens sum above the agent's budget on purpose, so the failure reason is earned.
   await query(
     `INSERT INTO agent_run
        (ticket_id, agent_id, status, "trigger", branch_name, created_at, started_at, finished_at,

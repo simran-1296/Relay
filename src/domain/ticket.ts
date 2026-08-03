@@ -1,3 +1,6 @@
+// Ticket creation, updates and listing. A ticket's number is per project and is its
+// display identity, in the interface, in branch names and in PR titles.
+
 import { pool, query } from '#/db/pool.ts'
 import type { TicketRow } from '#/shared/rows.ts'
 import type { TicketPriority, TicketStatus } from '#/shared/values.ts'
@@ -19,6 +22,8 @@ export async function createTicket(
   const client = await pool.connect()
   try {
     await client.query('BEGIN')
+    // The project row is locked before the number is read, so concurrent creations queue
+    // instead of both being handed the same number.
     const { rows: projectRows } = await client.query<{
       next_ticket_number: number
     }>(

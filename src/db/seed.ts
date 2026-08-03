@@ -1,18 +1,18 @@
-import { pool, query } from '#/db/pool.ts'
+import { pool, query, queryOne } from '#/db/pool.ts'
 import { createProject } from '#/domain/project.ts'
 import { createTicket } from '#/domain/ticket.ts'
 import { addComment } from '#/domain/comment.ts'
 import type { AgentRunRow, UserRow } from '#/shared/rows.ts'
 
 async function main() {
-  const [human] = await query<UserRow>(
+  const human = await queryOne<UserRow>(
     `INSERT INTO "user" (username, email, display_name, user_type)
      VALUES ('simran', 'simran@example.com', 'Simran', 'human')
      RETURNING *`,
   )
-  // TODO: set simran's password_hash here once the auth domain function exists, agents stay null on purpose
+  // TODO: set password_hash here once the auth domain function exists, agents stay null on purpose
 
-  const [scout] = await query<UserRow>(
+  const scout = await queryOne<UserRow>(
     `INSERT INTO "user" (username, email, display_name, user_type)
      VALUES ('scout', 'scout@relay.local', 'Scout', 'agent')
      RETURNING *`,
@@ -23,7 +23,7 @@ async function main() {
     [scout.user_id],
   )
 
-  const [pixel] = await query<UserRow>(
+  const pixel = await queryOne<UserRow>(
     `INSERT INTO "user" (username, email, display_name, user_type)
      VALUES ('pixel', 'pixel@relay.local', 'Pixel', 'agent')
      RETURNING *`,
@@ -53,8 +53,14 @@ async function main() {
   const tickets = [
     { title: 'Fix login redirect loop', priority: 'High' as const },
     { title: 'Add empty state to board columns', priority: 'Medium' as const },
-    { title: 'Write onboarding copy for new projects', priority: 'Low' as const },
-    { title: 'Investigate flaky ticket-number test', priority: 'Urgent' as const },
+    {
+      title: 'Write onboarding copy for new projects',
+      priority: 'Low' as const,
+    },
+    {
+      title: 'Investigate flaky ticket-number test',
+      priority: 'Urgent' as const,
+    },
     { title: 'Tidy up README setup steps', priority: 'None' as const },
   ]
 
@@ -70,11 +76,17 @@ async function main() {
     )
   }
   const [loginTicket, boardTicket, onboardingTicket, flakyTestTicket] = created
+  // the agent runs below are written against these four by name, so shortening the
+  // list above without updating them should fail here rather than halfway through
+  if (!loginTicket || !boardTicket || !onboardingTicket || !flakyTestTicket) {
+    throw new Error(`seed needs at least four tickets, got ${created.length}`)
+  }
 
   const now = new Date()
-  const minutesAgo = (minutes: number) => new Date(now.getTime() - minutes * 60_000)
+  const minutesAgo = (minutes: number) =>
+    new Date(now.getTime() - minutes * 60_000)
 
-  const [failedRun] = await query<AgentRunRow>(
+  const failedRun = await queryOne<AgentRunRow>(
     `INSERT INTO agent_run
        (ticket_id, agent_id, status, "trigger", branch_name, created_at, started_at, finished_at,
         error_summary, failure_reason, input_tokens, output_tokens, worker_id, heartbeat_at)
@@ -116,26 +128,32 @@ async function main() {
     ],
   )
 
-  await query('UPDATE ticket SET assignee_id = $1, status = $2 WHERE ticket_id = $3', [
-    scout.user_id,
-    'Done',
-    loginTicket.ticket_id,
-  ])
+  await query(
+    'UPDATE ticket SET assignee_id = $1, status = $2 WHERE ticket_id = $3',
+    [scout.user_id, 'Done', loginTicket.ticket_id],
+  )
 
   const events: Array<[string, unknown]> = [
     ['status_change', { from: 'Queued', to: 'Running' }],
     ['turn', { turn: 1 }],
     ['tool_call', { tool: 'read_file', args: { path: 'src/auth/session.ts' } }],
-    ['tool_result', { tool: 'read_file', summary: 'Found the redirect loop in the callback handler.' }],
-    ['status_change', { from: 'Running', to: 'Failed', failure_reason: 'worker_lost' }],
+    [
+      'tool_result',
+      {
+        tool: 'read_file',
+        summary: 'Found the redirect loop in the callback handler.',
+      },
+    ],
+    [
+      'status_change',
+      { from: 'Running', to: 'Failed', failure_reason: 'worker_lost' },
+    ],
   ]
   for (const [index, [eventType, payload]] of events.entries()) {
-    await query('INSERT INTO run_event (run_id, seq, event_type, payload) VALUES ($1, $2, $3, $4)', [
-      failedRun.run_id,
-      index + 1,
-      eventType,
-      JSON.stringify(payload),
-    ])
+    await query(
+      'INSERT INTO run_event (run_id, seq, event_type, payload) VALUES ($1, $2, $3, $4)',
+      [failedRun.run_id, index + 1, eventType, JSON.stringify(payload)],
+    )
   }
 
   await query(
@@ -157,11 +175,10 @@ async function main() {
       minutesAgo(71),
     ],
   )
-  await query('UPDATE ticket SET assignee_id = $1, status = $2 WHERE ticket_id = $3', [
-    pixel.user_id,
-    'Todo',
-    boardTicket.ticket_id,
-  ])
+  await query(
+    'UPDATE ticket SET assignee_id = $1, status = $2 WHERE ticket_id = $3',
+    [pixel.user_id, 'Todo', boardTicket.ticket_id],
+  )
 
   await query(
     `INSERT INTO agent_run
@@ -182,11 +199,10 @@ async function main() {
       minutesAgo(46),
     ],
   )
-  await query('UPDATE ticket SET assignee_id = $1, status = $2 WHERE ticket_id = $3', [
-    scout.user_id,
-    'Todo',
-    onboardingTicket.ticket_id,
-  ])
+  await query(
+    'UPDATE ticket SET assignee_id = $1, status = $2 WHERE ticket_id = $3',
+    [scout.user_id, 'Todo', onboardingTicket.ticket_id],
+  )
 
   await query(
     `INSERT INTO agent_run
@@ -205,11 +221,10 @@ async function main() {
       minutesAgo(0), // TODO: frozen at seed time, once the janitor exists this goes stale and gets reaped as worker_lost
     ],
   )
-  await query('UPDATE ticket SET assignee_id = $1, status = $2 WHERE ticket_id = $3', [
-    pixel.user_id,
-    'In Progress',
-    flakyTestTicket.ticket_id,
-  ])
+  await query(
+    'UPDATE ticket SET assignee_id = $1, status = $2 WHERE ticket_id = $3',
+    [pixel.user_id, 'In Progress', flakyTestTicket.ticket_id],
+  )
 
   await addComment({
     ticketId: loginTicket.ticket_id,
@@ -222,7 +237,9 @@ async function main() {
     body: 'Thanks, looks good, merging.',
   })
 
-  console.log(`seeded project ${project.key} with ${tickets.length} tickets and 5 agent runs`)
+  console.log(
+    `seeded project ${project.key} with ${tickets.length} tickets and 5 agent runs`,
+  )
 }
 
 try {

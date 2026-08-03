@@ -13,18 +13,25 @@ export interface CreateTicketInput {
   // so it can create an AgentRun in the same transaction when the assignee is an agent
 }
 
-export async function createTicket(input: CreateTicketInput): Promise<TicketRow> {
+export async function createTicket(
+  input: CreateTicketInput,
+): Promise<TicketRow> {
   const client = await pool.connect()
   try {
     await client.query('BEGIN')
-    const { rows: projectRows } = await client.query<{ next_ticket_number: number }>(
+    const { rows: projectRows } = await client.query<{
+      next_ticket_number: number
+    }>(
       'SELECT next_ticket_number FROM project WHERE project_id = $1 FOR UPDATE',
       [input.projectId],
     )
     if (!projectRows[0]) throw new Error(`project ${input.projectId} not found`)
     const number = projectRows[0].next_ticket_number
 
-    await client.query('UPDATE project SET next_ticket_number = $1 WHERE project_id = $2', [number + 1, input.projectId])
+    await client.query(
+      'UPDATE project SET next_ticket_number = $1 WHERE project_id = $2',
+      [number + 1, input.projectId],
+    )
 
     const { rows } = await client.query<TicketRow>(
       `INSERT INTO ticket (project_id, number, title, description, priority, creator_id, parent_ticket_id)
@@ -40,8 +47,13 @@ export async function createTicket(input: CreateTicketInput): Promise<TicketRow>
         input.parentTicketId ?? null,
       ],
     )
+    const ticket = rows[0]
+    if (!ticket)
+      throw new Error(
+        `ticket insert for project ${input.projectId} returned no row`,
+      )
     await client.query('COMMIT')
-    return rows[0]
+    return ticket
   } catch (err) {
     await client.query('ROLLBACK')
     throw err
@@ -58,7 +70,9 @@ export interface UpdateTicketInput {
   priority?: TicketPriority
 }
 
-export async function updateTicket(input: UpdateTicketInput): Promise<TicketRow> {
+export async function updateTicket(
+  input: UpdateTicketInput,
+): Promise<TicketRow> {
   const [row] = await query<TicketRow>(
     `UPDATE ticket
      SET title = COALESCE($2, title),
@@ -68,12 +82,21 @@ export async function updateTicket(input: UpdateTicketInput): Promise<TicketRow>
          updated_at = now()
      WHERE ticket_id = $1
      RETURNING *`,
-    [input.ticketId, input.title ?? null, input.description ?? null, input.status ?? null, input.priority ?? null],
+    [
+      input.ticketId,
+      input.title ?? null,
+      input.description ?? null,
+      input.status ?? null,
+      input.priority ?? null,
+    ],
   )
   if (!row) throw new Error(`ticket ${input.ticketId} not found`)
   return row
 }
 
 export async function listTickets(projectId: number): Promise<TicketRow[]> {
-  return query<TicketRow>('SELECT * FROM ticket WHERE project_id = $1 ORDER BY number', [projectId])
+  return query<TicketRow>(
+    'SELECT * FROM ticket WHERE project_id = $1 ORDER BY number',
+    [projectId],
+  )
 }

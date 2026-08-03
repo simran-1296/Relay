@@ -11,7 +11,9 @@ export interface CreateProjectInput {
   createdBy: number
 }
 
-export async function createProject(input: CreateProjectInput): Promise<ProjectRow> {
+export async function createProject(
+  input: CreateProjectInput,
+): Promise<ProjectRow> {
   const client = await pool.connect()
   try {
     await client.query('BEGIN')
@@ -30,10 +32,12 @@ export async function createProject(input: CreateProjectInput): Promise<ProjectR
       ],
     )
     const project = rows[0]
-    await client.query(`INSERT INTO project_membership (project_id, user_id, role) VALUES ($1, $2, 'lead')`, [
-      project.project_id,
-      input.createdBy,
-    ])
+    if (!project)
+      throw new Error(`project insert for key ${input.key} returned no row`)
+    await client.query(
+      `INSERT INTO project_membership (project_id, user_id, role) VALUES ($1, $2, 'lead')`,
+      [project.project_id, input.createdBy],
+    )
     await client.query('COMMIT')
     return project
   } catch (err) {

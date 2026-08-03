@@ -114,3 +114,13 @@ export interface RunEventRow {
   event_type: EventType
   payload: unknown
 }
+
+// Only the hash of a session token is stored, so the raw token exists in the browser
+// cookie and nowhere else.
+export interface SessionRow {
+  session_id: number
+  user_id: number
+  token_sha256: string
+  created_at: Date
+  expires_at: Date
+}

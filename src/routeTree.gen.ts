@@ -9,38 +9,136 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as RegisterRouteImport } from './routes/register'
+import { Route as LoginRouteImport } from './routes/login'
+import { Route as ProjectsRouteRouteImport } from './routes/projects/route'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as ProjectsIndexRouteImport } from './routes/projects/index'
+import { Route as ProjectsKeyRouteRouteImport } from './routes/projects/$key/route'
+import { Route as ProjectsKeySettingsRouteImport } from './routes/projects/$key/settings'
 
+const RegisterRoute = RegisterRouteImport.update({
+  id: '/register',
+  path: '/register',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LoginRoute = LoginRouteImport.update({
+  id: '/login',
+  path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProjectsRouteRoute = ProjectsRouteRouteImport.update({
+  id: '/projects',
+  path: '/projects',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ProjectsIndexRoute = ProjectsIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => ProjectsRouteRoute,
+} as any)
+const ProjectsKeyRouteRoute = ProjectsKeyRouteRouteImport.update({
+  id: '/$key',
+  path: '/$key',
+  getParentRoute: () => ProjectsRouteRoute,
+} as any)
+const ProjectsKeySettingsRoute = ProjectsKeySettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => ProjectsKeyRouteRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/projects': typeof ProjectsRouteRouteWithChildren
+  '/login': typeof LoginRoute
+  '/register': typeof RegisterRoute
+  '/projects/$key': typeof ProjectsKeyRouteRouteWithChildren
+  '/projects/': typeof ProjectsIndexRoute
+  '/projects/$key/settings': typeof ProjectsKeySettingsRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/login': typeof LoginRoute
+  '/register': typeof RegisterRoute
+  '/projects/$key': typeof ProjectsKeyRouteRouteWithChildren
+  '/projects': typeof ProjectsIndexRoute
+  '/projects/$key/settings': typeof ProjectsKeySettingsRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/projects': typeof ProjectsRouteRouteWithChildren
+  '/login': typeof LoginRoute
+  '/register': typeof RegisterRoute
+  '/projects/$key': typeof ProjectsKeyRouteRouteWithChildren
+  '/projects/': typeof ProjectsIndexRoute
+  '/projects/$key/settings': typeof ProjectsKeySettingsRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths:
+    | '/'
+    | '/projects'
+    | '/login'
+    | '/register'
+    | '/projects/$key'
+    | '/projects/'
+    | '/projects/$key/settings'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to:
+    | '/'
+    | '/login'
+    | '/register'
+    | '/projects/$key'
+    | '/projects'
+    | '/projects/$key/settings'
+  id:
+    | '__root__'
+    | '/'
+    | '/projects'
+    | '/login'
+    | '/register'
+    | '/projects/$key'
+    | '/projects/'
+    | '/projects/$key/settings'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  ProjectsRouteRoute: typeof ProjectsRouteRouteWithChildren
+  LoginRoute: typeof LoginRoute
+  RegisterRoute: typeof RegisterRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/register': {
+      id: '/register'
+      path: '/register'
+      fullPath: '/register'
+      preLoaderRoute: typeof RegisterRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/login': {
+      id: '/login'
+      path: '/login'
+      fullPath: '/login'
+      preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/projects': {
+      id: '/projects'
+      path: '/projects'
+      fullPath: '/projects'
+      preLoaderRoute: typeof ProjectsRouteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/': {
       id: '/'
       path: '/'
@@ -48,11 +146,60 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/projects/': {
+      id: '/projects/'
+      path: '/'
+      fullPath: '/projects/'
+      preLoaderRoute: typeof ProjectsIndexRouteImport
+      parentRoute: typeof ProjectsRouteRoute
+    }
+    '/projects/$key': {
+      id: '/projects/$key'
+      path: '/$key'
+      fullPath: '/projects/$key'
+      preLoaderRoute: typeof ProjectsKeyRouteRouteImport
+      parentRoute: typeof ProjectsRouteRoute
+    }
+    '/projects/$key/settings': {
+      id: '/projects/$key/settings'
+      path: '/settings'
+      fullPath: '/projects/$key/settings'
+      preLoaderRoute: typeof ProjectsKeySettingsRouteImport
+      parentRoute: typeof ProjectsKeyRouteRoute
+    }
   }
 }
 
+interface ProjectsKeyRouteRouteChildren {
+  ProjectsKeySettingsRoute: typeof ProjectsKeySettingsRoute
+}
+
+const ProjectsKeyRouteRouteChildren: ProjectsKeyRouteRouteChildren = {
+  ProjectsKeySettingsRoute: ProjectsKeySettingsRoute,
+}
+
+const ProjectsKeyRouteRouteWithChildren =
+  ProjectsKeyRouteRoute._addFileChildren(ProjectsKeyRouteRouteChildren)
+
+interface ProjectsRouteRouteChildren {
+  ProjectsKeyRouteRoute: typeof ProjectsKeyRouteRouteWithChildren
+  ProjectsIndexRoute: typeof ProjectsIndexRoute
+}
+
+const ProjectsRouteRouteChildren: ProjectsRouteRouteChildren = {
+  ProjectsKeyRouteRoute: ProjectsKeyRouteRouteWithChildren,
+  ProjectsIndexRoute: ProjectsIndexRoute,
+}
+
+const ProjectsRouteRouteWithChildren = ProjectsRouteRoute._addFileChildren(
+  ProjectsRouteRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  ProjectsRouteRoute: ProjectsRouteRouteWithChildren,
+  LoginRoute: LoginRoute,
+  RegisterRoute: RegisterRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

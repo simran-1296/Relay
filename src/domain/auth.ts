@@ -6,7 +6,7 @@ import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
 import { query, queryOne } from '#/db/pool.ts'
 import type { UserRow } from '#/shared/rows.ts'
 
-const SESSION_DAYS = 30
+export const SESSION_DAYS = 30
 
 function deriveKey(password: string, salt: string): Promise<Buffer> {
   return new Promise((resolve, reject) => {

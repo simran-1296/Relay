@@ -2,18 +2,23 @@
 // and agents, tickets across the statuses, runs in each terminal state.
 
 import { pool, query, queryOne } from '#/db/pool.ts'
+import { registerUser } from '#/domain/auth.ts'
 import { createProject } from '#/domain/project.ts'
 import { createTicket } from '#/domain/ticket.ts'
 import { addComment } from '#/domain/comment.ts'
 import type { AgentRunRow, UserRow } from '#/shared/rows.ts'
 
 async function main() {
-  const human = await queryOne<UserRow>(
-    `INSERT INTO "user" (username, email, display_name, user_type)
-     VALUES ('hooman', 'hooman@example.com', 'Hooman', 'human')
-     RETURNING *`,
-  )
-  // TODO: set password_hash here once the auth domain function exists, agents stay null on purpose
+  // Through registerUser so the seeded human can actually sign in locally. Agents are
+  // inserted raw below and keep a null hash, because they have no password at all.
+  const human = await registerUser({
+    username: 'hooman',
+    email: 'hooman@example.com',
+    password: 'relay-dev-password',
+  })
+  await query(`UPDATE "user" SET display_name = 'Hooman' WHERE user_id = $1`, [
+    human.user_id,
+  ])
 
   const sonny = await queryOne<UserRow>(
     `INSERT INTO "user" (username, email, display_name, user_type)
@@ -285,6 +290,15 @@ async function main() {
   await query('UPDATE ticket SET status = $1 WHERE ticket_id = $2', [
     'Cancelled',
     websocketTicket.ticket_id,
+  ])
+
+  // The one human assignee. Every other assigned ticket goes to an agent, so without
+  // this the board never draws a human chip at all.
+  const readmeTicket = created[4]
+  if (!readmeTicket) throw new Error('seed expected a fifth ticket')
+  await query('UPDATE ticket SET assignee_id = $1 WHERE ticket_id = $2', [
+    human.user_id,
+    readmeTicket.ticket_id,
   ])
 
   await addComment({

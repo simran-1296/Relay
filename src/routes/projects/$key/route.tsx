@@ -1,4 +1,4 @@
-import { Outlet, createFileRoute, notFound } from '@tanstack/react-router'
+import { Link, Outlet, createFileRoute, notFound } from '@tanstack/react-router'
 
 import { loadProject } from '#/server/projects.ts'
 
@@ -24,8 +24,23 @@ function ProjectLayout() {
         <p className="text-sm text-neutral-600">
           <span className="font-mono">{project.key}</span> {project.name}
         </p>
-        {/* Board and Agents belong in this bar too, and appear as those screens land. */}
-        <nav className="mt-3 pb-2 text-sm font-medium">Settings</nav>
+        {/* Agents belongs in this bar too, and appears when that screen lands. */}
+        <nav className="mt-3 flex gap-4 pb-2 text-sm font-medium">
+          <Link
+            to="/projects/$key/board"
+            params={{ key: project.key }}
+            activeProps={{ className: 'underline' }}
+          >
+            Board
+          </Link>
+          <Link
+            to="/projects/$key/settings"
+            params={{ key: project.key }}
+            activeProps={{ className: 'underline' }}
+          >
+            Settings
+          </Link>
+        </nav>
       </div>
 
       <Outlet />

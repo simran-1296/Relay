@@ -37,7 +37,7 @@ function Projects() {
           {projects.map((project) => (
             <li key={project.project_id}>
               <Link
-                to="/projects/$key/settings"
+                to="/projects/$key/board"
                 params={{ key: project.key }}
                 className="flex items-center gap-4 py-3 text-sm hover:bg-neutral-50"
               >

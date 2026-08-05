@@ -3,7 +3,7 @@
 
 import { pool, query } from '#/db/pool.ts'
 import type { TicketRow } from '#/shared/rows.ts'
-import type { TicketPriority, TicketStatus } from '#/shared/values.ts'
+import type { TicketPriority, TicketStatus, UserType } from '#/shared/values.ts'
 
 export interface CreateTicketInput {
   projectId: number
@@ -99,9 +99,23 @@ export async function updateTicket(
   return row
 }
 
-export async function listTickets(projectId: number): Promise<TicketRow[]> {
-  return query<TicketRow>(
-    'SELECT * FROM ticket WHERE project_id = $1 ORDER BY number',
+// The assignee is joined in rather than fetched per card, because the board draws one
+// chip per ticket and would otherwise issue a query for each.
+export interface TicketWithAssignee extends TicketRow {
+  assignee_display_name: string | null
+  assignee_user_type: UserType | null
+}
+
+export async function listTickets(
+  projectId: number,
+): Promise<TicketWithAssignee[]> {
+  return query<TicketWithAssignee>(
+    `SELECT t.*, u.display_name AS assignee_display_name,
+            u.user_type AS assignee_user_type
+     FROM ticket t
+     LEFT JOIN "user" u ON u.user_id = t.assignee_id
+     WHERE t.project_id = $1
+     ORDER BY t.number`,
     [projectId],
   )
 }

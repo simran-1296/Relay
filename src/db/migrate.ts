@@ -1,5 +1,4 @@
 // Runs the numbered SQL files in migrations/ once each, in filename order.
-// Up-only: a mistake is corrected by a new file, never by editing an old one.
 
 import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'

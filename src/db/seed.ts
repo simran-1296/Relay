@@ -10,31 +10,31 @@ import type { AgentRunRow, UserRow } from '#/shared/rows.ts'
 async function main() {
   const human = await queryOne<UserRow>(
     `INSERT INTO "user" (username, email, display_name, user_type)
-     VALUES ('simran', 'simran@example.com', 'Simran', 'human')
+     VALUES ('hooman', 'hooman@example.com', 'Hooman', 'human')
      RETURNING *`,
   )
   // TODO: set password_hash here once the auth domain function exists, agents stay null on purpose
 
-  const scout = await queryOne<UserRow>(
+  const sonny = await queryOne<UserRow>(
     `INSERT INTO "user" (username, email, display_name, user_type)
-     VALUES ('scout', 'scout@relay.local', 'Scout', 'agent')
+     VALUES ('sonny', 'sonny@relay.local', 'Sonny', 'agent')
      RETURNING *`,
   )
   await query(
     `INSERT INTO agent_profile (user_id, model_name, system_prompt, max_turns, token_budget)
-     VALUES ($1, 'claude-sonnet-5', 'You are Scout, an engineering peer working through Relay tickets.', 20, 100000)`,
-    [scout.user_id],
+     VALUES ($1, 'claude-sonnet-5', 'You are Sonny, an engineering peer working through Relay tickets.', 20, 100000)`,
+    [sonny.user_id],
   )
 
-  const pixel = await queryOne<UserRow>(
+  const hai = await queryOne<UserRow>(
     `INSERT INTO "user" (username, email, display_name, user_type)
-     VALUES ('pixel', 'pixel@relay.local', 'Pixel', 'agent')
+     VALUES ('hai', 'hai@relay.local', 'Hai', 'agent')
      RETURNING *`,
   )
   await query(
     `INSERT INTO agent_profile (user_id, model_name, system_prompt, max_turns, token_budget)
-     VALUES ($1, 'claude-haiku-4-5-20251001', 'You are Pixel, an engineering peer working through Relay tickets.', 20, 100000)`,
-    [pixel.user_id],
+     VALUES ($1, 'claude-haiku-4-5-20251001', 'You are Hai, an engineering peer working through Relay tickets.', 20, 100000)`,
+    [hai.user_id],
   )
 
   const project = await createProject({
@@ -46,11 +46,11 @@ async function main() {
     createdBy: human.user_id,
   })
 
-  // createProject already made simran 'lead'; scout and pixel need membership rows too
+  // createProject already made Hooman 'lead'; Sonny and Hai need membership rows too
   // or they won't appear in the assignee picker.
   await query(
     `INSERT INTO project_membership (project_id, user_id, role) VALUES ($1, $2, 'member'), ($1, $3, 'member')`,
-    [project.project_id, scout.user_id, pixel.user_id],
+    [project.project_id, sonny.user_id, hai.user_id],
   )
 
   const tickets = [
@@ -65,6 +65,11 @@ async function main() {
       priority: 'Urgent' as const,
     },
     { title: 'Tidy up README setup steps', priority: 'None' as const },
+    { title: 'Cache assignee avatars', priority: 'Medium' as const },
+    {
+      title: 'Switch board polling to websockets',
+      priority: 'Low' as const,
+    },
   ]
 
   const created = []
@@ -78,11 +83,26 @@ async function main() {
       }),
     )
   }
-  const [loginTicket, boardTicket, onboardingTicket, flakyTestTicket] = created
-  // the agent runs below are written against these four by name, so shortening the
-  // list above without updating them should fail here rather than halfway through
-  if (!loginTicket || !boardTicket || !onboardingTicket || !flakyTestTicket) {
-    throw new Error(`seed needs at least four tickets, got ${created.length}`)
+  const [
+    loginTicket,
+    boardTicket,
+    onboardingTicket,
+    flakyTestTicket,
+    ,
+    avatarTicket,
+    websocketTicket,
+  ] = created
+  // the agent runs below are written against these by name, so shortening the list
+  // above without updating them should fail here rather than halfway through
+  if (
+    !loginTicket ||
+    !boardTicket ||
+    !onboardingTicket ||
+    !flakyTestTicket ||
+    !avatarTicket ||
+    !websocketTicket
+  ) {
+    throw new Error(`seed needs at least seven tickets, got ${created.length}`)
   }
 
   const now = new Date()
@@ -98,7 +118,7 @@ async function main() {
      RETURNING *`,
     [
       loginTicket.ticket_id,
-      scout.user_id,
+      sonny.user_id,
       'agent/REL-1-fix-login-redirect-loop',
       minutesAgo(180),
       minutesAgo(179),
@@ -120,7 +140,7 @@ async function main() {
      VALUES ($1, $2, 'Succeeded', 'assignment', $3, $4, $5, 'Merged', $6, $7, $8, $9, $10, $11, $12)`,
     [
       loginTicket.ticket_id,
-      scout.user_id,
+      sonny.user_id,
       'agent/REL-1-fix-login-redirect-loop',
       41,
       'https://github.com/relay-demo/relay-demo-repo/pull/41',
@@ -136,7 +156,7 @@ async function main() {
 
   await query(
     'UPDATE ticket SET assignee_id = $1, status = $2 WHERE ticket_id = $3',
-    [scout.user_id, 'Done', loginTicket.ticket_id],
+    [sonny.user_id, 'Done', loginTicket.ticket_id],
   )
 
   const events: Array<[string, unknown]> = [
@@ -170,7 +190,7 @@ async function main() {
      VALUES ($1, $2, 'Failed', 'assignment', $3, $4, $5, $6, $7, 'budget_exceeded', $8, $9, $10, $11)`,
     [
       boardTicket.ticket_id,
-      pixel.user_id,
+      hai.user_id,
       'agent/REL-2-add-empty-state-to-board-columns',
       minutesAgo(90),
       minutesAgo(89),
@@ -184,7 +204,7 @@ async function main() {
   )
   await query(
     'UPDATE ticket SET assignee_id = $1, status = $2 WHERE ticket_id = $3',
-    [pixel.user_id, 'Todo', boardTicket.ticket_id],
+    [hai.user_id, 'Todo', boardTicket.ticket_id],
   )
 
   await query(
@@ -194,7 +214,7 @@ async function main() {
      VALUES ($1, $2, 'Failed', 'assignment', $3, $4, $5, $6, $7, 'max_turns', $8, $9, $10, $11)`,
     [
       onboardingTicket.ticket_id,
-      scout.user_id,
+      sonny.user_id,
       'agent/REL-3-write-onboarding-copy-for-new-projects',
       minutesAgo(60),
       minutesAgo(59),
@@ -208,7 +228,7 @@ async function main() {
   )
   await query(
     'UPDATE ticket SET assignee_id = $1, status = $2 WHERE ticket_id = $3',
-    [scout.user_id, 'Todo', onboardingTicket.ticket_id],
+    [sonny.user_id, 'Todo', onboardingTicket.ticket_id],
   )
 
   await query(
@@ -218,7 +238,7 @@ async function main() {
      VALUES ($1, $2, 'Running', 'assignment', $3, $4, $5, $6, $7, $8, $9)`,
     [
       flakyTestTicket.ticket_id,
-      pixel.user_id,
+      hai.user_id,
       'agent/REL-4-investigate-flaky-ticket-number-test',
       minutesAgo(4),
       minutesAgo(3),
@@ -230,12 +250,46 @@ async function main() {
   )
   await query(
     'UPDATE ticket SET assignee_id = $1, status = $2 WHERE ticket_id = $3',
-    [pixel.user_id, 'In Progress', flakyTestTicket.ticket_id],
+    [hai.user_id, 'In Progress', flakyTestTicket.ticket_id],
   )
+
+  // Succeeded with the pull request still open, which is what a ticket sitting In
+  // Review looks like and the only place pr_state 'Open' is exercised.
+  await query(
+    `INSERT INTO agent_run
+       (ticket_id, agent_id, status, "trigger", branch_name, pr_number, pr_url, pr_state,
+        created_at, started_at, finished_at, input_tokens, output_tokens, worker_id, heartbeat_at)
+     VALUES ($1, $2, 'Succeeded', 'assignment', $3, $4, $5, 'Open', $6, $7, $8, $9, $10, $11, $12)`,
+    [
+      avatarTicket.ticket_id,
+      sonny.user_id,
+      'agent/REL-6-cache-assignee-avatars',
+      47,
+      'https://github.com/relay-demo/relay-demo-repo/pull/47',
+      minutesAgo(35),
+      minutesAgo(34),
+      minutesAgo(28),
+      31000,
+      2400,
+      'worker-2',
+      minutesAgo(29),
+    ],
+  )
+  await query(
+    'UPDATE ticket SET assignee_id = $1, status = $2 WHERE ticket_id = $3',
+    [sonny.user_id, 'In Review', avatarTicket.ticket_id],
+  )
+
+  // Cancelled rather than deleted: the design pack rules websockets out, and a
+  // rejected ticket is part of the record.
+  await query('UPDATE ticket SET status = $1 WHERE ticket_id = $2', [
+    'Cancelled',
+    websocketTicket.ticket_id,
+  ])
 
   await addComment({
     ticketId: loginTicket.ticket_id,
-    authorId: scout.user_id,
+    authorId: sonny.user_id,
     body: 'Found the redirect loop in the auth callback. Opened PR #41 with a fix.',
   })
   await addComment({
@@ -245,7 +299,7 @@ async function main() {
   })
 
   console.log(
-    `seeded project ${project.key} with ${tickets.length} tickets and 5 agent runs`,
+    `seeded project ${project.key} with ${tickets.length} tickets and 6 agent runs`,
   )
 }
 

@@ -13,20 +13,10 @@ import {
   SESSION_DAYS,
   createSession,
   deleteSession,
-  findUserBySessionToken,
   registerUser,
   verifyCredentials,
 } from '#/domain/auth.ts'
-
-const COOKIE_NAME = 'relay_session'
-
-// Whatever a route guard returns is serialised into the page for the browser to pick
-// up, so this deliberately carries no password hash and no email.
-export interface SessionUser {
-  user_id: number
-  username: string
-  display_name: string
-}
+import { COOKIE_NAME, readSessionUser } from '#/server/current-user.ts'
 
 function startSession(userId: number) {
   return createSession(userId).then((token) => {
@@ -41,33 +31,9 @@ function startSession(userId: number) {
   })
 }
 
-async function readSessionUser(): Promise<SessionUser | null> {
-  const token = getCookie(COOKIE_NAME)
-  if (!token) return null
-
-  const user = await findUserBySessionToken(token)
-  if (!user) return null
-
-  return {
-    user_id: user.user_id,
-    username: user.username,
-    display_name: user.display_name,
-  }
-}
-
-// Any server function acting on someone's behalf resolves them from the cookie through
-// this, rather than accepting a user id from the browser and believing it.
-export async function requireSessionUser(): Promise<SessionUser> {
-  const user = await readSessionUser()
-  if (!user) throw new Error('no signed-in user for this request')
-  return user
-}
-
 // Route guards run on the client as well as the server, so reaching the cookie has to
 // go through a server function rather than being called directly.
-export const getSessionUser = createServerFn().handler(
-  async (): Promise<SessionUser | null> => readSessionUser(),
-)
+export const getSessionUser = createServerFn().handler(() => readSessionUser())
 
 export const logIn = createServerFn({ method: 'POST' })
   .validator((data: { email: string; password: string }) => data)

@@ -11,7 +11,7 @@ import {
   listProjectsForUser,
   updateProjectGithub,
 } from '#/domain/project.ts'
-import { requireSessionUser } from '#/server/auth.ts'
+import { requireSessionUser } from '#/server/current-user.ts'
 
 export const listProjects = createServerFn().handler(async () => {
   const user = await requireSessionUser()

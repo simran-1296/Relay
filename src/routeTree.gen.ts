@@ -17,6 +17,7 @@ import { Route as ProjectsIndexRouteImport } from './routes/projects/index'
 import { Route as ProjectsKeyRouteRouteImport } from './routes/projects/$key/route'
 import { Route as ProjectsKeySettingsRouteImport } from './routes/projects/$key/settings'
 import { Route as ProjectsKeyBoardRouteImport } from './routes/projects/$key/board'
+import { Route as ProjectsKeyTicketsNumberRouteImport } from './routes/projects/$key/tickets/$number'
 
 const RegisterRoute = RegisterRouteImport.update({
   id: '/register',
@@ -58,6 +59,12 @@ const ProjectsKeyBoardRoute = ProjectsKeyBoardRouteImport.update({
   path: '/board',
   getParentRoute: () => ProjectsKeyRouteRoute,
 } as any)
+const ProjectsKeyTicketsNumberRoute =
+  ProjectsKeyTicketsNumberRouteImport.update({
+    id: '/tickets/$number',
+    path: '/tickets/$number',
+    getParentRoute: () => ProjectsKeyRouteRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -68,6 +75,7 @@ export interface FileRoutesByFullPath {
   '/projects/': typeof ProjectsIndexRoute
   '/projects/$key/board': typeof ProjectsKeyBoardRoute
   '/projects/$key/settings': typeof ProjectsKeySettingsRoute
+  '/projects/$key/tickets/$number': typeof ProjectsKeyTicketsNumberRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -77,6 +85,7 @@ export interface FileRoutesByTo {
   '/projects': typeof ProjectsIndexRoute
   '/projects/$key/board': typeof ProjectsKeyBoardRoute
   '/projects/$key/settings': typeof ProjectsKeySettingsRoute
+  '/projects/$key/tickets/$number': typeof ProjectsKeyTicketsNumberRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -88,6 +97,7 @@ export interface FileRoutesById {
   '/projects/': typeof ProjectsIndexRoute
   '/projects/$key/board': typeof ProjectsKeyBoardRoute
   '/projects/$key/settings': typeof ProjectsKeySettingsRoute
+  '/projects/$key/tickets/$number': typeof ProjectsKeyTicketsNumberRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -100,6 +110,7 @@ export interface FileRouteTypes {
     | '/projects/'
     | '/projects/$key/board'
     | '/projects/$key/settings'
+    | '/projects/$key/tickets/$number'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -109,6 +120,7 @@ export interface FileRouteTypes {
     | '/projects'
     | '/projects/$key/board'
     | '/projects/$key/settings'
+    | '/projects/$key/tickets/$number'
   id:
     | '__root__'
     | '/'
@@ -119,6 +131,7 @@ export interface FileRouteTypes {
     | '/projects/'
     | '/projects/$key/board'
     | '/projects/$key/settings'
+    | '/projects/$key/tickets/$number'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -186,17 +199,26 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProjectsKeyBoardRouteImport
       parentRoute: typeof ProjectsKeyRouteRoute
     }
+    '/projects/$key/tickets/$number': {
+      id: '/projects/$key/tickets/$number'
+      path: '/tickets/$number'
+      fullPath: '/projects/$key/tickets/$number'
+      preLoaderRoute: typeof ProjectsKeyTicketsNumberRouteImport
+      parentRoute: typeof ProjectsKeyRouteRoute
+    }
   }
 }
 
 interface ProjectsKeyRouteRouteChildren {
   ProjectsKeyBoardRoute: typeof ProjectsKeyBoardRoute
   ProjectsKeySettingsRoute: typeof ProjectsKeySettingsRoute
+  ProjectsKeyTicketsNumberRoute: typeof ProjectsKeyTicketsNumberRoute
 }
 
 const ProjectsKeyRouteRouteChildren: ProjectsKeyRouteRouteChildren = {
   ProjectsKeyBoardRoute: ProjectsKeyBoardRoute,
   ProjectsKeySettingsRoute: ProjectsKeySettingsRoute,
+  ProjectsKeyTicketsNumberRoute: ProjectsKeyTicketsNumberRoute,
 }
 
 const ProjectsKeyRouteRouteWithChildren =

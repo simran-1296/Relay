@@ -1,12 +1,38 @@
-// Ticket reads for the board. The project is resolved through the session's membership
-// first, so a key alone is not enough to see anyone's tickets.
+// Ticket reads and edits. The project is resolved through the session's membership
+// first, so a key alone is not enough to reach anyone's tickets.
 
 import { createServerFn } from '@tanstack/react-start'
+import { setResponseStatus } from '@tanstack/react-start/server'
 
+import { addComment, listComments } from '#/domain/comment.ts'
 import { NotAllowed } from '#/domain/errors.ts'
 import { getProjectForUser } from '#/domain/project.ts'
-import { listTickets } from '#/domain/ticket.ts'
+import {
+  getTicketByNumber,
+  listTickets,
+  updateTicket,
+} from '#/domain/ticket.ts'
 import { requireSessionUser } from '#/server/current-user.ts'
+import type { TicketPriority, TicketStatus } from '#/shared/values.ts'
+
+// Membership is checked here rather than inside updateTicket because the worker and
+// the webhook will call that function with no user at all.
+async function findTicket(key: string, number: number) {
+  const user = await requireSessionUser()
+  const project = await getProjectForUser(key, user.user_id)
+  if (!project) return null
+
+  const ticket = await getTicketByNumber(project.project_id, number)
+  return ticket ? { user, ticket } : null
+}
+
+// A ticket in a project you are not a member of is indistinguishable from one that does
+// not exist, so neither the key nor the number can be probed from outside.
+async function requireTicket(key: string, number: number) {
+  const found = await findTicket(key, number)
+  if (!found) throw new NotAllowed(`no ticket ${key}-${number} for this user`)
+  return found
+}
 
 export const listBoardTickets = createServerFn()
   .validator((key: string) => key)
@@ -17,4 +43,61 @@ export const listBoardTickets = createServerFn()
       throw new NotAllowed(`user ${user.user_id} cannot reach ${key}`)
 
     return listTickets(project.project_id)
+  })
+
+export const loadTicket = createServerFn()
+  .validator((data: { key: string; number: number }) => data)
+  .handler(async ({ data }) => {
+    const found = await findTicket(data.key, data.number)
+    if (!found) return null
+
+    return {
+      ticket: found.ticket,
+      comments: await listComments(found.ticket.ticket_id),
+    }
+  })
+
+export const saveTicket = createServerFn({ method: 'POST' })
+  .validator(
+    (data: {
+      key: string
+      number: number
+      description?: string
+      status?: TicketStatus
+      priority?: TicketPriority
+    }) => data,
+  )
+  .handler(async ({ data }) => {
+    try {
+      const { ticket } = await requireTicket(data.key, data.number)
+      await updateTicket({
+        ticketId: ticket.ticket_id,
+        description: data.description,
+        status: data.status,
+        priority: data.priority,
+      })
+      return { error: null }
+    } catch (err) {
+      if (!(err instanceof NotAllowed)) throw err
+      setResponseStatus(403)
+      return { error: 'That ticket is not yours to change.' }
+    }
+  })
+
+export const postComment = createServerFn({ method: 'POST' })
+  .validator((data: { key: string; number: number; body: string }) => data)
+  .handler(async ({ data }) => {
+    try {
+      const { user, ticket } = await requireTicket(data.key, data.number)
+      await addComment({
+        ticketId: ticket.ticket_id,
+        authorId: user.user_id,
+        body: data.body,
+      })
+      return { error: null }
+    } catch (err) {
+      if (!(err instanceof NotAllowed)) throw err
+      setResponseStatus(403)
+      return { error: 'That ticket is not yours to comment on.' }
+    }
   })

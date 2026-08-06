@@ -99,6 +99,31 @@ export async function updateTicket(
   return row
 }
 
+export interface TicketDetail extends TicketRow {
+  assignee_display_name: string | null
+  assignee_user_type: UserType | null
+  creator_display_name: string
+}
+
+// Looked up by the number people actually use, REL-9, rather than by ticket_id, which
+// never appears in a URL.
+export async function getTicketByNumber(
+  projectId: number,
+  number: number,
+): Promise<TicketDetail | null> {
+  const [ticket] = await query<TicketDetail>(
+    `SELECT t.*, a.display_name AS assignee_display_name,
+            a.user_type AS assignee_user_type,
+            c.display_name AS creator_display_name
+     FROM ticket t
+     JOIN "user" c ON c.user_id = t.creator_id
+     LEFT JOIN "user" a ON a.user_id = t.assignee_id
+     WHERE t.project_id = $1 AND t.number = $2`,
+    [projectId, number],
+  )
+  return ticket ?? null
+}
+
 // The assignee is joined in rather than fetched per card, because the board draws one
 // chip per ticket and would otherwise issue a query for each.
 export interface TicketWithAssignee extends TicketRow {

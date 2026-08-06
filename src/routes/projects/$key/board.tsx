@@ -1,4 +1,5 @@
 import {
+  Link,
   createFileRoute,
   useLoaderData,
   useRouter,
@@ -105,7 +106,11 @@ function Card({
   projectKey: string
 }) {
   return (
-    <article className="rounded border border-neutral-200 bg-white p-3">
+    <Link
+      to="/projects/$key/tickets/$number"
+      params={{ key: projectKey, number: String(ticket.number) }}
+      className="block rounded border border-neutral-200 bg-white p-3 hover:border-neutral-400"
+    >
       <p className="font-mono text-xs text-neutral-500">
         {projectKey}-{ticket.number}
       </p>
@@ -122,6 +127,6 @@ function Card({
           </span>
         ) : null}
       </div>
-    </article>
+    </Link>
   )
 }

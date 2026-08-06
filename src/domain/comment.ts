@@ -1,8 +1,9 @@
 // Comments on a ticket. Agent activity posts here as ordinary comments, not through a
 // channel of its own.
 
-import { queryOne } from '#/db/pool.ts'
+import { query, queryOne } from '#/db/pool.ts'
 import type { CommentRow } from '#/shared/rows.ts'
+import type { UserType } from '#/shared/values.ts'
 
 export interface AddCommentInput {
   ticketId: number
@@ -14,5 +15,26 @@ export async function addComment(input: AddCommentInput): Promise<CommentRow> {
   return queryOne<CommentRow>(
     'INSERT INTO comment (ticket_id, author_id, body) VALUES ($1, $2, $3) RETURNING *',
     [input.ticketId, input.authorId, input.body],
+  )
+}
+
+export interface CommentWithAuthor extends CommentRow {
+  author_display_name: string
+  author_user_type: UserType
+}
+
+// Oldest first: the thread is read as a narrative, and the run event log it will sit
+// beside is ordered the same way.
+export async function listComments(
+  ticketId: number,
+): Promise<CommentWithAuthor[]> {
+  return query<CommentWithAuthor>(
+    `SELECT c.*, u.display_name AS author_display_name,
+            u.user_type AS author_user_type
+     FROM comment c
+     JOIN "user" u ON u.user_id = c.author_id
+     WHERE c.ticket_id = $1
+     ORDER BY c.created_at`,
+    [ticketId],
   )
 }

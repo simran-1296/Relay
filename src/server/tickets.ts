@@ -6,8 +6,10 @@ import { setResponseStatus } from '@tanstack/react-start/server'
 
 import { addComment, listComments } from '#/domain/comment.ts'
 import { NotAllowed } from '#/domain/errors.ts'
-import { getProjectForUser } from '#/domain/project.ts'
+import { getProjectForUser, listProjectMembers } from '#/domain/project.ts'
 import {
+  assignTicket,
+  createTicket,
   getTicketByNumber,
   listTickets,
   updateTicket,
@@ -81,6 +83,62 @@ export const saveTicket = createServerFn({ method: 'POST' })
       if (!(err instanceof NotAllowed)) throw err
       setResponseStatus(403)
       return { error: 'That ticket is not yours to change.' }
+    }
+  })
+
+export const listMembers = createServerFn()
+  .validator((key: string) => key)
+  .handler(async ({ data: key }) => {
+    const user = await requireSessionUser()
+    const project = await getProjectForUser(key, user.user_id)
+    if (!project)
+      throw new NotAllowed(`user ${user.user_id} cannot reach ${key}`)
+
+    return listProjectMembers(project.project_id)
+  })
+
+export const addTicket = createServerFn({ method: 'POST' })
+  .validator(
+    (data: {
+      key: string
+      title: string
+      description: string
+      status: TicketStatus
+      priority: TicketPriority
+      assigneeId: number | null
+    }) => data,
+  )
+  .handler(async ({ data }) => {
+    const user = await requireSessionUser()
+    const project = await getProjectForUser(data.key, user.user_id)
+    if (!project)
+      throw new NotAllowed(`user ${user.user_id} cannot reach ${data.key}`)
+
+    const ticket = await createTicket({
+      projectId: project.project_id,
+      title: data.title.trim(),
+      description: data.description.trim() || undefined,
+      status: data.status,
+      priority: data.priority,
+      creatorId: user.user_id,
+      assigneeId: data.assigneeId ?? undefined,
+    })
+    return { number: ticket.number }
+  })
+
+export const setAssignee = createServerFn({ method: 'POST' })
+  .validator(
+    (data: { key: string; number: number; assigneeId: number | null }) => data,
+  )
+  .handler(async ({ data }) => {
+    try {
+      const { ticket } = await requireTicket(data.key, data.number)
+      await assignTicket(ticket.ticket_id, data.assigneeId)
+      return { error: null }
+    } catch (err) {
+      if (!(err instanceof NotAllowed)) throw err
+      setResponseStatus(403)
+      return { error: 'That ticket is not yours to assign.' }
     }
   })
 

@@ -9,11 +9,14 @@ export interface CreateTicketInput {
   projectId: number
   title: string
   description?: string
+  status?: TicketStatus
   priority?: TicketPriority
   creatorId: number
+  assigneeId?: number
   parentTicketId?: number
-  // TODO: no assigneeId here on purpose, assignment needs its own domain function later
-  // so it can create an AgentRun in the same transaction when the assignee is an agent
+  // TODO: assigneeId only ever holds a human while the picker offers humans only. once
+  // agents are selectable this transaction has to create the AgentRun too, or a ticket
+  // can end up pointing at an agent with no run queued
 }
 
 export async function createTicket(
@@ -39,16 +42,18 @@ export async function createTicket(
     )
 
     const { rows } = await client.query<TicketRow>(
-      `INSERT INTO ticket (project_id, number, title, description, priority, creator_id, parent_ticket_id)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
+      `INSERT INTO ticket (project_id, number, title, description, status, priority, creator_id, assignee_id, parent_ticket_id)
+       VALUES ($1, $2, $3, $4, COALESCE($5, 'Backlog'), $6, $7, $8, $9)
        RETURNING *`,
       [
         input.projectId,
         number,
         input.title,
         input.description ?? null,
+        input.status ?? null,
         input.priority ?? 'None',
         input.creatorId,
+        input.assigneeId ?? null,
         input.parentTicketId ?? null,
       ],
     )
@@ -99,14 +104,29 @@ export async function updateTicket(
   return row
 }
 
+// Separate from updateTicket because assigning to an agent has to create the AgentRun
+// in the same transaction, and updateTicket is also called by the worker and webhook.
+// TODO: no run is created yet. once agents are selectable this needs a transaction and
+// the CN7 guard inside it
+export async function assignTicket(
+  ticketId: number,
+  assigneeId: number | null,
+): Promise<TicketRow> {
+  const [ticket] = await query<TicketRow>(
+    'UPDATE ticket SET assignee_id = $2, updated_at = now() WHERE ticket_id = $1 RETURNING *',
+    [ticketId, assigneeId],
+  )
+  if (!ticket) throw new Error(`ticket ${ticketId} not found`)
+  return ticket
+}
+
 export interface TicketDetail extends TicketRow {
   assignee_display_name: string | null
   assignee_user_type: UserType | null
   creator_display_name: string
 }
 
-// Looked up by the number people actually use, REL-9, rather than by ticket_id, which
-// never appears in a URL.
+// Looked up by the number people actually use, REL-9, rather than by ticket_id
 export async function getTicketByNumber(
   projectId: number,
   number: number,

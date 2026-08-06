@@ -6,8 +6,9 @@ import {
 } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 
+import NewTicket from '#/components/NewTicket.tsx'
 import type { TicketWithAssignee } from '#/domain/ticket.ts'
-import { listBoardTickets } from '#/server/tickets.ts'
+import { listBoardTickets, listMembers } from '#/server/tickets.ts'
 import type { TicketStatus } from '#/shared/values.ts'
 
 const COLUMNS: TicketStatus[] = [
@@ -23,13 +24,17 @@ const POLL_MS = 5000
 
 export const Route = createFileRoute('/projects/$key/board')({
   component: Board,
-  loader: ({ params }) => listBoardTickets({ data: params.key }),
+  loader: async ({ params }) => ({
+    tickets: await listBoardTickets({ data: params.key }),
+    members: await listMembers({ data: params.key }),
+  }),
 })
 
 function Board() {
-  const tickets = Route.useLoaderData()
+  const { tickets, members } = Route.useLoaderData()
   const project = useLoaderData({ from: '/projects/$key' })
   const router = useRouter()
+  const [creating, setCreating] = useState(false)
   // Cancelled is irrelevant but has to stay reachable, so it collapses rather
   // than being filtered out.
   const [showCancelled, setShowCancelled] = useState(false)
@@ -45,7 +50,13 @@ function Board() {
 
   return (
     <main className="px-6 py-6">
-      <div className="mb-4 flex justify-end">
+      <div className="mb-4 flex items-center justify-end gap-4">
+        <button
+          onClick={() => setCreating(true)}
+          className="rounded bg-neutral-900 px-3 py-1.5 text-sm text-white"
+        >
+          + New ticket
+        </button>
         <button
           onClick={() => setShowCancelled(!showCancelled)}
           className="text-sm text-neutral-500 underline"
@@ -64,6 +75,18 @@ function Board() {
           />
         ))}
       </div>
+
+      {creating ? (
+        <NewTicket
+          projectKey={project.key}
+          members={members}
+          onClose={() => setCreating(false)}
+          onCreated={() => {
+            setCreating(false)
+            router.invalidate()
+          }}
+        />
+      ) : null}
     </main>
   )
 }

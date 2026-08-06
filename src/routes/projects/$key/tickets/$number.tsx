@@ -7,7 +7,14 @@ import {
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 
-import { loadTicket, postComment, saveTicket } from '#/server/tickets.ts'
+import AssigneePicker from '#/components/AssigneePicker.tsx'
+import {
+  listMembers,
+  loadTicket,
+  postComment,
+  saveTicket,
+  setAssignee,
+} from '#/server/tickets.ts'
 import type { TicketPriority, TicketStatus } from '#/shared/values.ts'
 
 const STATUSES: TicketStatus[] = [
@@ -29,12 +36,12 @@ export const Route = createFileRoute('/projects/$key/tickets/$number')({
 
     const found = await loadTicket({ data: { key: params.key, number } })
     if (!found) throw notFound()
-    return found
+    return { ...found, members: await listMembers({ data: params.key }) }
   },
 })
 
 function TicketDetail() {
-  const { ticket, comments } = Route.useLoaderData()
+  const { ticket, comments, members } = Route.useLoaderData()
   const { key, number } = Route.useParams()
   const router = useRouter()
   const [editingDescription, setEditingDescription] = useState(false)
@@ -177,13 +184,19 @@ function TicketDetail() {
               </select>
             </label>
 
-            {/* Read-only until the assignee picker lands. Showing the value is useful,
-                showing a dropdown that cannot change it is not. */}
             <div className="flex flex-col gap-1">
               <span>Assignee</span>
-              <span className="text-neutral-600">
-                {ticket.assignee_display_name ?? 'Unassigned'}
-              </span>
+              <AssigneePicker
+                members={members}
+                value={ticket.assignee_id}
+                valueLabel={ticket.assignee_display_name}
+                onAssign={async (assigneeId) => {
+                  await setAssignee({
+                    data: { key, number: Number(number), assigneeId },
+                  })
+                  await router.invalidate()
+                }}
+              />
             </div>
 
             <div className="flex flex-col gap-1">

@@ -4,7 +4,7 @@
 import { pool, query } from '#/db/pool.ts'
 import { NotAllowed } from '#/domain/errors.ts'
 import type { ProjectRow } from '#/shared/rows.ts'
-import type { MembershipRole } from '#/shared/values.ts'
+import type { MembershipRole, UserType } from '#/shared/values.ts'
 
 export interface CreateProjectInput {
   name: string
@@ -82,6 +82,29 @@ export async function listProjectsForUser(
      GROUP BY p.project_id
      ORDER BY p.name`,
     [userId],
+  )
+}
+
+export interface ProjectMember {
+  user_id: number
+  display_name: string
+  user_type: UserType
+}
+
+// Humans first, then agents, each alphabetically. The picker draws them under two
+// headings and relies on that order rather than sorting again.
+// TODO: agents are excluded until the picker can show one. once they are included this
+// has to drop inactive profiles, which are absent from the list rather than greyed out
+export async function listProjectMembers(
+  projectId: number,
+): Promise<ProjectMember[]> {
+  return query<ProjectMember>(
+    `SELECT u.user_id, u.display_name, u.user_type
+     FROM project_membership m
+     JOIN "user" u ON u.user_id = m.user_id
+     WHERE m.project_id = $1 AND u.user_type = 'human'
+     ORDER BY u.user_type, u.display_name`,
+    [projectId],
   )
 }
 

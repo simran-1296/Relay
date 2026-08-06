@@ -54,7 +54,7 @@ export async function registerUser(input: RegisterInput): Promise<UserRow> {
   const passwordHash = await hashPassword(input.password)
   // TODO: a duplicate username or email surfaces as a raw unique violation. Whether the
   // form should say which field clashed, or stay vague to avoid confirming an account
-  // exists, is not settled anywhere in the design pack.
+  // exists, is not decided
   return queryOne<UserRow>(
     `INSERT INTO "user" (username, email, display_name, user_type, password_hash)
      VALUES ($1, $2, $3, 'human', $4)

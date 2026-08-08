@@ -1,0 +1,146 @@
+// One conversation per run, bounded by the turn and token caps on the agent's profile.
+// Every exit names a reason. There is no path out of here that ends without one.
+
+import type {
+  ConversationMessage,
+  ModelClient,
+  ToolResult,
+  Usage,
+} from '#/agent/client.ts'
+import { TOOLS, toolDefinitions, truncate } from '#/agent/tools.ts'
+import type { FailureReason } from '#/shared/values.ts'
+
+export interface RunAgentInput {
+  client: ModelClient
+  model: string
+  systemPrompt: string
+  task: string
+  workspace: string
+  maxTurns: number
+  tokenBudget: number
+}
+
+export interface AgentResult {
+  outcome: 'Succeeded' | 'Failed'
+  failureReason: FailureReason | null
+  // Populated when the model stops for a reason the loop does not recognise, so the
+  // literal string survives into the run record instead of being flattened.
+  detail: string | null
+  turns: number
+  usage: Usage
+  finalText: string
+}
+
+const EMPTY_USAGE: Usage = {
+  input_tokens: 0,
+  output_tokens: 0,
+  cache_read_input_tokens: 0,
+  cache_creation_input_tokens: 0,
+}
+
+function add(total: Usage, turn: Usage): Usage {
+  return {
+    input_tokens: total.input_tokens + turn.input_tokens,
+    output_tokens: total.output_tokens + turn.output_tokens,
+    cache_read_input_tokens:
+      total.cache_read_input_tokens + turn.cache_read_input_tokens,
+    cache_creation_input_tokens:
+      total.cache_creation_input_tokens + turn.cache_creation_input_tokens,
+  }
+}
+
+// Cache reads and writes are excluded on purpose. The budget is a spend guard, and a
+// cache read is billed at a fraction of a fresh input token.
+function billable(usage: Usage): number {
+  return usage.input_tokens + usage.output_tokens
+}
+
+async function runTool(
+  name: string,
+  input: unknown,
+  workspace: string,
+): Promise<{ content: string; isError: boolean }> {
+  const tool = TOOLS.find((candidate) => candidate.name === name)
+  if (!tool) return { content: `no tool named ${name}`, isError: true }
+
+  try {
+    return { content: await tool.run(input, workspace), isError: false }
+  } catch (err) {
+    // Returned to the model rather than thrown, so it can correct a bad path or an
+    // ambiguous edit itself. A tool that fails is a turn, not the end of the run.
+    return { content: truncate(String(err)), isError: true }
+  }
+}
+
+export async function runAgent(input: RunAgentInput): Promise<AgentResult> {
+  const messages: ConversationMessage[] = [{ role: 'user', text: input.task }]
+  const tools = toolDefinitions()
+
+  let usage = EMPTY_USAGE
+  let turns = 0
+  let finalText = ''
+
+  const done = (
+    outcome: AgentResult['outcome'],
+    failureReason: FailureReason | null,
+    detail: string | null = null,
+  ): AgentResult => ({
+    outcome,
+    failureReason,
+    detail,
+    turns,
+    usage,
+    finalText,
+  })
+
+  for (;;) {
+    if (turns >= input.maxTurns) return done('Failed', 'max_turns')
+
+    const response = await input.client.send({
+      model: input.model,
+      system: input.systemPrompt,
+      messages,
+      tools,
+    })
+    turns += 1
+    usage = add(usage, response.usage)
+    finalText = response.text || finalText
+
+    // Checked after the turn rather than before it, because the cost of a turn is only
+    // known once it has happened.
+    if (billable(usage) > input.tokenBudget) {
+      return done('Failed', 'budget_exceeded')
+    }
+
+    switch (response.stopReason) {
+      case 'tool_use':
+        break
+      case 'end_turn':
+        return done('Succeeded', null)
+      case 'max_tokens':
+        return done('Failed', 'response_truncated')
+      default:
+        // TODO: the failure_reason value set has nothing for "the model stopped for a
+        // reason we do not recognise". refusal and pause_turn both land here. the
+        // literal reason survives in detail, but the set needs a value of its own
+        return done('Failed', 'tool_error', response.stopReason)
+    }
+
+    messages.push({
+      role: 'assistant',
+      text: response.text,
+      toolCalls: response.toolCalls,
+    })
+
+    const results: ToolResult[] = []
+    for (const call of response.toolCalls) {
+      const { content, isError } = await runTool(
+        call.name,
+        call.input,
+        input.workspace,
+      )
+      results.push({ toolCallId: call.id, content, isError })
+    }
+    messages.push({ role: 'tool', results })
+  }
+}

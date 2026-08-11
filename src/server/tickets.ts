@@ -5,7 +5,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { setResponseStatus } from '@tanstack/react-start/server'
 
 import { addComment, listComments } from '#/domain/comment.ts'
-import { NotAllowed } from '#/domain/errors.ts'
+import { NotAllowed, RunAlreadyActive } from '#/domain/errors.ts'
 import { getProjectForUser, listProjectMembers } from '#/domain/project.ts'
 import {
   assignTicket,
@@ -136,6 +136,12 @@ export const setAssignee = createServerFn({ method: 'POST' })
       await assignTicket(ticket.ticket_id, data.assigneeId)
       return { error: null }
     } catch (err) {
+      // The picker is meant to be disabled while a run is active, so this is the
+      // backstop for a stale page rather than the path anyone should see.
+      if (err instanceof RunAlreadyActive) {
+        setResponseStatus(409)
+        return { error: 'That ticket already has a run in progress.' }
+      }
       if (!(err instanceof NotAllowed)) throw err
       setResponseStatus(403)
       return { error: 'That ticket is not yours to assign.' }

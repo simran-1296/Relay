@@ -1,8 +1,10 @@
 // Ticket creation, updates and listing. A ticket's number is per project and is its
 // display identity, in the interface, in branch names and in PR titles.
 
+import type { PoolClient } from 'pg'
 import { pool, query } from '#/db/pool.ts'
-import type { TicketRow } from '#/shared/rows.ts'
+import { createRunForAssignment } from '#/domain/run.ts'
+import type { AgentRunRow, TicketRow } from '#/shared/rows.ts'
 import type { TicketPriority, TicketStatus, UserType } from '#/shared/values.ts'
 
 export interface CreateTicketInput {
@@ -14,9 +16,29 @@ export interface CreateTicketInput {
   creatorId: number
   assigneeId?: number
   parentTicketId?: number
-  // TODO: assigneeId only ever holds a human while the picker offers humans only. once
-  // agents are selectable this transaction has to create the AgentRun too, or a ticket
-  // can end up pointing at an agent with no run queued
+}
+
+export interface AssignResult {
+  ticket: TicketRow
+  run: AgentRunRow | null
+}
+
+// Both ways of putting an assignee on a ticket come through here, so neither can queue
+// a run without the CN5 guard. A second route past this is how CN5 gets bypassed.
+async function runForAssignee(
+  client: PoolClient,
+  ticketId: number,
+  assigneeId: number | null,
+): Promise<AgentRunRow | null> {
+  if (assigneeId === null) return null
+  const { rows } = await client.query<{ user_type: UserType }>(
+    'SELECT user_type FROM "user" WHERE user_id = $1',
+    [assigneeId],
+  )
+  const assignee = rows[0]
+  if (!assignee) throw new Error(`user ${assigneeId} not found`)
+  if (assignee.user_type !== 'agent') return null
+  return createRunForAssignment(client, ticketId, assigneeId)
 }
 
 export async function createTicket(
@@ -62,6 +84,10 @@ export async function createTicket(
       throw new Error(
         `ticket insert for project ${input.projectId} returned no row`,
       )
+
+    // A ticket created pre-assigned to an agent needs its run here too, or the modal
+    // becomes a way to reach an agent without one.
+    await runForAssignee(client, ticket.ticket_id, ticket.assignee_id)
     await client.query('COMMIT')
     return ticket
   } catch (err) {
@@ -106,18 +132,29 @@ export async function updateTicket(
 
 // Separate from updateTicket because assigning to an agent has to create the AgentRun
 // in the same transaction, and updateTicket is also called by the worker and webhook.
-// TODO: no run is created yet. once agents are selectable this needs a transaction and
-// the CN7 guard inside it
 export async function assignTicket(
   ticketId: number,
   assigneeId: number | null,
-): Promise<TicketRow> {
-  const [ticket] = await query<TicketRow>(
-    'UPDATE ticket SET assignee_id = $2, updated_at = now() WHERE ticket_id = $1 RETURNING *',
-    [ticketId, assigneeId],
-  )
-  if (!ticket) throw new Error(`ticket ${ticketId} not found`)
-  return ticket
+): Promise<AssignResult> {
+  const client = await pool.connect()
+  try {
+    await client.query('BEGIN')
+    const { rows } = await client.query<TicketRow>(
+      'UPDATE ticket SET assignee_id = $2, updated_at = now() WHERE ticket_id = $1 RETURNING *',
+      [ticketId, assigneeId],
+    )
+    const ticket = rows[0]
+    if (!ticket) throw new Error(`ticket ${ticketId} not found`)
+
+    const run = await runForAssignee(client, ticketId, assigneeId)
+    await client.query('COMMIT')
+    return { ticket, run }
+  } catch (err) {
+    await client.query('ROLLBACK')
+    throw err
+  } finally {
+    client.release()
+  }
 }
 
 export interface TicketDetail extends TicketRow {

@@ -1,0 +1,116 @@
+// Agent runs and their event log. The log is append only: nothing here or anywhere else
+// updates or deletes a run_event row. The evaluation reads the table directly.
+
+import type { PoolClient } from 'pg'
+import { pool, query } from '#/db/pool.ts'
+import { RunAlreadyActive } from '#/domain/errors.ts'
+import type { AgentRunRow, RunEventRow } from '#/shared/rows.ts'
+import type { EventType } from '#/shared/values.ts'
+
+// Takes a client rather than opening its own connection, because the run and the
+// assignee write have to land together or a ticket ends up pointing at an agent with
+// nothing queued.
+export async function createRunForAssignment(
+  client: PoolClient,
+  ticketId: number,
+  agentId: number,
+): Promise<AgentRunRow> {
+  // Read first so an ordinary second assignment gets a reason rather than a constraint
+  // violation. Two racing assignments can both pass this; the partial unique index is
+  // what actually holds, and the catch below is where that lands.
+  const { rows: active } = await client.query<{ run_id: number }>(
+    `SELECT run_id FROM agent_run
+     WHERE ticket_id = $1 AND status IN ('Queued', 'Running')`,
+    [ticketId],
+  )
+  if (active[0]) {
+    throw new RunAlreadyActive(
+      `ticket ${ticketId} already has active run ${active[0].run_id}`,
+    )
+  }
+
+  try {
+    const { rows } = await client.query<AgentRunRow>(
+      `INSERT INTO agent_run (ticket_id, agent_id, status, "trigger")
+       VALUES ($1, $2, 'Queued', 'assignment')
+       RETURNING *`,
+      [ticketId, agentId],
+    )
+    const run = rows[0]
+    if (!run)
+      throw new Error(`run insert for ticket ${ticketId} returned no row`)
+    return run
+  } catch (err) {
+    if (isUniqueViolation(err)) {
+      throw new RunAlreadyActive(`ticket ${ticketId} already has an active run`)
+    }
+    throw err
+  }
+}
+
+function isUniqueViolation(err: unknown): boolean {
+  return (
+    typeof err === 'object' &&
+    err !== null &&
+    'code' in err &&
+    err.code === '23505'
+  )
+}
+
+export interface AppendRunEventInput {
+  runId: number
+  eventType: EventType
+  payload: unknown
+}
+
+export async function appendRunEvent(
+  input: AppendRunEventInput,
+): Promise<RunEventRow> {
+  const client = await pool.connect()
+  try {
+    await client.query('BEGIN')
+    // The run row is locked before seq is read, the same way ticket numbering locks the
+    // project row. Two appends racing would otherwise read the same maximum.
+    // TODO: (run_id, seq) is indexed but not unique, so this lock is the only thing
+    // keeping seq monotonic. a unique index would make a duplicate impossible instead
+    const { rows: runs } = await client.query<{ run_id: number }>(
+      'SELECT run_id FROM agent_run WHERE run_id = $1 FOR UPDATE',
+      [input.runId],
+    )
+    if (!runs[0]) throw new Error(`run ${input.runId} not found`)
+
+    const { rows } = await client.query<RunEventRow>(
+      `INSERT INTO run_event (run_id, seq, event_type, payload)
+       VALUES ($1, (SELECT coalesce(max(seq), 0) + 1 FROM run_event WHERE run_id = $1), $2, $3)
+       RETURNING *`,
+      [input.runId, input.eventType, JSON.stringify(input.payload)],
+    )
+    const event = rows[0]
+    if (!event)
+      throw new Error(`event insert for run ${input.runId} returned no row`)
+    await client.query('COMMIT')
+    return event
+  } catch (err) {
+    await client.query('ROLLBACK')
+    throw err
+  } finally {
+    client.release()
+  }
+}
+
+// Ordered by seq rather than by timestamp: two events written inside one transaction can
+// share a timestamp, and the order they were appended in is what the evaluation reads.
+export async function listRunEvents(runId: number): Promise<RunEventRow[]> {
+  return query<RunEventRow>(
+    'SELECT * FROM run_event WHERE run_id = $1 ORDER BY seq',
+    [runId],
+  )
+}
+
+export async function getRun(runId: number): Promise<AgentRunRow | null> {
+  const [run] = await query<AgentRunRow>(
+    'SELECT * FROM agent_run WHERE run_id = $1',
+    [runId],
+  )
+  return run ?? null
+}

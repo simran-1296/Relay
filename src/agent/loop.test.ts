@@ -92,12 +92,23 @@ test('max_tokens fails as response_truncated', async () => {
 
 test('an unrecognised stop reason fails and keeps the literal reason', async () => {
   const result = await run(
+    new ScriptedModelClient([reply('pause_turn')]),
+    await workspace(),
+  )
+
+  assert.equal(result.outcome, 'Failed')
+  assert.equal(result.failureReason, 'unrecognised_stop')
+  assert.equal(result.detail, 'pause_turn')
+})
+
+test('a refusal is recorded as a refusal, not as a tool error', async () => {
+  const result = await run(
     new ScriptedModelClient([reply('refusal')]),
     await workspace(),
   )
 
   assert.equal(result.outcome, 'Failed')
-  assert.equal(result.detail, 'refusal')
+  assert.equal(result.failureReason, 'refusal')
 })
 
 test('running out of turns fails as max_turns and stops asking', async () => {

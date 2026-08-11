@@ -33,3 +33,5 @@ export type FailureReason =
   | 'response_truncated'
   | 'tool_error'
   | 'github_error'
+  | 'refusal'
+  | 'unrecognised_stop'

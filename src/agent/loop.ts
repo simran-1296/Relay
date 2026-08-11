@@ -119,11 +119,12 @@ export async function runAgent(input: RunAgentInput): Promise<AgentResult> {
         return done('Succeeded', null)
       case 'max_tokens':
         return done('Failed', 'response_truncated')
+      case 'refusal':
+        return done('Failed', 'refusal')
       default:
-        // TODO: the failure_reason value set has nothing for "the model stopped for a
-        // reason we do not recognise". refusal and pause_turn both land here. the
-        // literal reason survives in detail, but the set needs a value of its own
-        return done('Failed', 'tool_error', response.stopReason)
+        // pause_turn lands here too. It is continuable in principle, but this loop has no
+        // resume path, so it is recorded as a stop rather than quietly carried on.
+        return done('Failed', 'unrecognised_stop', response.stopReason)
     }
 
     messages.push({

@@ -104,6 +104,8 @@ export interface AgentRunRow {
   cost_estimate: string
   worker_id: string | null
   heartbeat_at: Date | null
+  // Null until the workspace is cloned, which is after the row is created.
+  base_sha: string | null
 }
 
 export interface RunEventRow {

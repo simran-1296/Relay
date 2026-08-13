@@ -9,7 +9,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 
-import { branchName, commitAll, createBranch } from '#/github/git.ts'
+import {
+  assertTokenAbsent,
+  branchName,
+  commitAll,
+  createBranch,
+} from '#/github/git.ts'
 
 const run = promisify(execFile)
 const author = { name: 'Sonny', email: 'sonny@relay.test' }
@@ -71,6 +76,30 @@ test('the commit is authored by the agent, not by whoever runs the worker', asyn
     cwd: dir,
   })
   assert.equal(stdout.trim(), 'Sonny <sonny@relay.test>')
+})
+
+test('a token written into the remote URL is caught', async (t) => {
+  const dir = await repo(t)
+  // What a convenience wrapper setting an authenticated remote would leave behind.
+  await run(
+    'git',
+    ['remote', 'add', 'origin', 'https://x:secret-tok@github.com/a/b.git'],
+    { cwd: dir },
+  )
+
+  await assert.rejects(
+    () => assertTokenAbsent(dir, 'secret-tok'),
+    /contains the token/,
+  )
+})
+
+test('a clean remote URL passes the token check', async (t) => {
+  const dir = await repo(t)
+  await run('git', ['remote', 'add', 'origin', 'https://github.com/a/b.git'], {
+    cwd: dir,
+  })
+
+  await assertTokenAbsent(dir, 'secret-tok')
 })
 
 test('a new branch starts from the current commit', async (t) => {

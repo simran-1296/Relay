@@ -2,6 +2,8 @@
 // string: the branch name and commit message both carry ticket text the agent influenced.
 
 import { execFile } from 'node:child_process'
+import { readFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { promisify } from 'node:util'
 
 const run = promisify(execFile)
@@ -29,6 +31,17 @@ async function git(cwd: string, args: string[]): Promise<string> {
   return stdout.trim()
 }
 
+// Run after every clone rather than trusting authArgs to have worked. A later wrapper
+// that sets a remote URL would put the token here and nothing would say so.
+export async function assertTokenAbsent(
+  workspace: string,
+  token: string,
+): Promise<void> {
+  const path = join(workspace, '.git', 'config')
+  const config = await readFile(path, 'utf8')
+  if (config.includes(token)) throw new Error(`${path} contains the token`)
+}
+
 // Returns the commit the workspace was cloned at, which is what agent_run.base_sha
 // records.
 export async function cloneRepo(
@@ -50,6 +63,7 @@ export async function cloneRepo(
     ],
     { maxBuffer: 10 * 1024 * 1024 },
   )
+  await assertTokenAbsent(workspace, target.token)
   return git(workspace, ['rev-parse', 'HEAD'])
 }
 

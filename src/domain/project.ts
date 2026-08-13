@@ -93,8 +93,8 @@ export interface ProjectMember {
 
 // Humans first, then agents, each alphabetically. The picker draws them under two
 // headings and relies on that order rather than sorting again.
-// TODO: agents are excluded until the picker can show one. once they are included this
-// has to drop inactive profiles, which are absent from the list rather than greyed out
+// An inactive agent is absent rather than greyed: it cannot be assigned to, so offering
+// it and refusing would be worse than not offering it. The roster shows them instead.
 export async function listProjectMembers(
   projectId: number,
 ): Promise<ProjectMember[]> {
@@ -102,8 +102,10 @@ export async function listProjectMembers(
     `SELECT u.user_id, u.display_name, u.user_type
      FROM project_membership m
      JOIN "user" u ON u.user_id = m.user_id
-     WHERE m.project_id = $1 AND u.user_type = 'human'
-     ORDER BY u.user_type, u.display_name`,
+     LEFT JOIN agent_profile p ON p.user_id = u.user_id
+     WHERE m.project_id = $1
+       AND (u.user_type = 'human' OR p.is_active)
+     ORDER BY u.user_type DESC, u.display_name`,
     [projectId],
   )
 }

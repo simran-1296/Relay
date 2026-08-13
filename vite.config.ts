@@ -17,8 +17,8 @@ const config = defineConfig({
     viteReact(),
   ],
   // Server-side tests run under node --test, so vitest only takes the component
-  // ones. Without this it picks up the node:test files and reports no suite.
-  test: { include: ['src/**/*.test.tsx'], passWithNoTests: true },
+  // ones. Without the include it picks up the node:test files and fails on them.
+  test: { include: ['src/**/*.test.tsx'], environment: 'jsdom' },
 })
 
 export default config

@@ -1,0 +1,210 @@
+// Takes a queued run through to a pull request. Called synchronously by the web process
+// for now, and by the worker once one exists. Nothing here knows which is calling.
+
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+import { AnthropicClient } from '#/agent/anthropic.ts'
+import { runAgent } from '#/agent/loop.ts'
+import { buildSystemPrompt, ending } from '#/agent/preamble.ts'
+import { query, queryOne } from '#/db/pool.ts'
+import { addComment } from '#/domain/comment.ts'
+import { appendRunEvent } from '#/domain/run.ts'
+import {
+  branchName,
+  cloneRepo,
+  commitAll,
+  createBranch,
+  pushBranch,
+} from '#/github/git.ts'
+import { openPullRequest } from '#/github/pull-request.ts'
+import { requiredEnv } from '#/shared/env.ts'
+
+interface RunContext {
+  run_id: number
+  ticket_id: number
+  agent_id: number
+  agent_name: string
+  model_name: string
+  system_prompt: string
+  max_turns: number
+  token_budget: number
+  project_key: string
+  ticket_number: number
+  title: string
+  description: string | null
+  github_owner: string
+  github_repo: string
+  default_branch: string
+  github_token_ref: string
+}
+
+// One query rather than five, because every field is needed before anything starts and a
+// run that is missing its repository should fail before it clones anything.
+async function context(runId: number): Promise<RunContext> {
+  return queryOne<RunContext>(
+    `SELECT r.run_id, r.ticket_id, r.agent_id,
+            u.display_name AS agent_name,
+            p.model_name, p.system_prompt, p.max_turns, p.token_budget,
+            pr.key AS project_key, pr.github_owner, pr.github_repo,
+            pr.default_branch, pr.github_token_ref,
+            t.number AS ticket_number, t.title, t.description
+     FROM agent_run r
+     JOIN "user" u ON u.user_id = r.agent_id
+     JOIN agent_profile p ON p.user_id = r.agent_id
+     JOIN ticket t ON t.ticket_id = r.ticket_id
+     JOIN project pr ON pr.project_id = t.project_id
+     WHERE r.run_id = $1`,
+    [runId],
+  )
+}
+
+// The agent is told to end with this line. Taking the subject from the agent rather than
+// generating one keeps the commit its own work, which is the attribution the log carries.
+function commitSubject(finalText: string, ticketKey: string): string {
+  const line = finalText
+    .split('\n')
+    .map((text) => text.trim())
+    .find((text) => text.startsWith('COMMIT:'))
+  const subject = line?.slice('COMMIT:'.length).trim()
+  return subject || `chore: changes for ${ticketKey}`
+}
+
+export async function executeRun(runId: number): Promise<void> {
+  const ctx = await context(runId)
+  const ticketKey = `${ctx.project_key}-${ctx.ticket_number}`
+  const target = {
+    owner: ctx.github_owner,
+    repo: ctx.github_repo,
+    defaultBranch: ctx.default_branch,
+    token: requiredEnv(ctx.github_token_ref),
+  }
+  const workspace = await mkdtemp(join(tmpdir(), `relay-run-${runId}-`))
+
+  const event = (type: 'status_change' | 'error', payload: unknown) =>
+    appendRunEvent({ runId, eventType: type, payload })
+
+  try {
+    await query(
+      `UPDATE agent_run SET status = 'Running', started_at = now() WHERE run_id = $1`,
+      [runId],
+    )
+    await event('status_change', { to: 'Running' })
+    await addComment({
+      ticketId: ctx.ticket_id,
+      authorId: ctx.agent_id,
+      body: `Starting run ${runId} on ${ctx.github_owner}/${ctx.github_repo}.`,
+    })
+
+    const baseSha = await cloneRepo(target, workspace)
+    const branch = branchName(ctx.project_key, ctx.ticket_number, ctx.title)
+    await createBranch(workspace, branch)
+    await query(
+      'UPDATE agent_run SET base_sha = $2, branch_name = $3 WHERE run_id = $1',
+      [runId, baseSha, branch],
+    )
+
+    const prompt = buildSystemPrompt({
+      agentSystemPrompt: ctx.system_prompt,
+      repo: `${ctx.github_owner}/${ctx.github_repo}`,
+      branch,
+    })
+
+    const result = await runAgent({
+      client: new AnthropicClient(requiredEnv('ANTHROPIC_API_KEY')),
+      model: ctx.model_name,
+      systemPrompt: prompt.stable,
+      systemPerRun: prompt.perRun,
+      task: `${ticketKey}: ${ctx.title}\n\n${ctx.description ?? ''}`.trim(),
+      workspace,
+      maxTurns: ctx.max_turns,
+      tokenBudget: ctx.token_budget,
+      onEvent: async (e) => {
+        await appendRunEvent({ runId, eventType: e.type, payload: e.payload })
+      },
+    })
+
+    const committed = await commitAll(
+      workspace,
+      commitSubject(result.finalText, ticketKey),
+      {
+        name: ctx.agent_name,
+        email: `${ctx.agent_name.toLowerCase()}@relay.local`,
+      },
+    )
+
+    // The loop only knows the model stopped talking. Whether the ticket was done is
+    // something only the agent can say, and a run that wrote nothing did not do it
+    // whatever it says. Both are needed: the marker catches an agent that gave up after
+    // editing something, the file check catches one that ignored the contract.
+    const said = ending(result.finalText)
+    const outcome =
+      result.outcome === 'Succeeded' && (said === 'blocked' || !committed)
+        ? 'Failed'
+        : result.outcome
+
+    let pullRequest = null
+    if (committed) {
+      await pushBranch(workspace, target, branch)
+      pullRequest = await openPullRequest({
+        target,
+        branch,
+        title: `${ticketKey} ${ctx.title}`,
+        body: `${result.finalText}\n\nOpened by ${ctx.agent_name} on run ${runId}.`,
+      })
+    }
+
+    await query(
+      `UPDATE agent_run
+       SET status = $2, failure_reason = $3, error_summary = $4, finished_at = now(),
+           input_tokens = $5, output_tokens = $6,
+           cache_read_input_tokens = $7, cache_creation_input_tokens = $8,
+           pr_number = $9, pr_url = $10, pr_state = $11
+       WHERE run_id = $1`,
+      [
+        runId,
+        outcome,
+        result.failureReason,
+        // TODO: failure_reason has no value for "the agent said it was blocked", so a
+        // blocked run carries a null reason and says it in words. needs migration 005
+        outcome === 'Failed' && !result.failureReason
+          ? `${said}, ${committed ? 'files changed' : 'no files changed'}`
+          : result.detail,
+        result.usage.input_tokens,
+        result.usage.output_tokens,
+        result.usage.cache_read_input_tokens,
+        result.usage.cache_creation_input_tokens,
+        pullRequest?.number ?? null,
+        pullRequest?.url ?? null,
+        pullRequest ? 'Open' : null,
+      ],
+    )
+    await event('status_change', { to: outcome, said, committed })
+
+    // The event log is the dataset; this is the half a person reads on the ticket.
+    await addComment({
+      ticketId: ctx.ticket_id,
+      authorId: ctx.agent_id,
+      body: pullRequest
+        ? `${result.finalText}\n\nPull request: ${pullRequest.url}`
+        : `${result.finalText}\n\nNo files changed, so no pull request was opened.`,
+    })
+  } catch (err) {
+    // A run that threw is Failed with a reason, never left Running. Nothing retries it.
+    // TODO: only covers a throw. kill the process mid-run and the row stays Running,
+    // and CN5 then refuses every later run on that ticket. needs the heartbeat reaper
+    const summary = err instanceof Error ? err.message : String(err)
+    await event('error', { message: summary })
+    await query(
+      `UPDATE agent_run
+       SET status = 'Failed', failure_reason = 'github_error', error_summary = $2,
+           finished_at = now()
+       WHERE run_id = $1 AND status = 'Running'`,
+      [runId, summary],
+    )
+    throw err
+  } finally {
+    await rm(workspace, { recursive: true, force: true })
+  }
+}

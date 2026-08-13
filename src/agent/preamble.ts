@@ -9,6 +9,10 @@ you will complete it alone.
 
 You have four tools: list_files, read_file, search, write_file.
 
+write_file replaces one exact string in an existing file. To create a new
+file, pass an empty old_text and the whole file body as new_text. That is
+the only way to create one, and it fails if the file already exists.
+
 You cannot run anything. No shell, no tests, no typechecker, no build, no
 git. You cannot see output of any kind. Everything you write is unverified
 by execution and you must not claim otherwise. Never write that tests pass,
@@ -101,15 +105,20 @@ that completes the ticket is the correct diff.
 You are done when every file the ticket needs has been written with
 write_file. Not planned, not described. Written.
 
-Your final turn states, in this order:
+Your final turn begins with exactly one of these words, on its own line:
+
+    DONE:      you completed the ticket and wrote the files.
+    BLOCKED:   you could not, and the next line says what stopped you.
+
+Use neither word before the final turn. If you wrote to no file at all, the
+answer is BLOCKED, never DONE. Then state, in this order:
 
   1. Every file you created or changed, by path.
   2. Anything the ticket asked for that you did not do, and why.
-  3. The COMMIT: line.
+  3. The COMMIT: line, which you write only after DONE:.
 
-If you cannot complete the ticket, say so plainly and say what stopped you.
 A partial result that names its own gaps is useful. Stopping without saying
-anything is not, and cannot be told apart from finishing.
+which of the two you are is not, and cannot be told apart from finishing.
 
 Do not end your turn with a question.`
 
@@ -143,6 +152,20 @@ export interface SystemPrompt {
 // because it changes only between agents, not between runs; the repository
 // block goes last because putting it earlier would end the prefix there and
 // leave everything after it re-created on every request.
+export type Ending = 'done' | 'blocked' | 'unmarked'
+
+// Read off what the agent said, because the stop reason cannot tell the two apart: an
+// agent that finished and one that gave up both end the turn normally. An agent that
+// ignored the contract is its own case rather than being guessed into one of the others.
+export function ending(finalText: string): Ending {
+  for (const line of finalText.split('\n')) {
+    const text = line.trim()
+    if (text.startsWith('DONE:')) return 'done'
+    if (text.startsWith('BLOCKED:')) return 'blocked'
+  }
+  return 'unmarked'
+}
+
 export function buildSystemPrompt(opts: SystemPromptOptions): SystemPrompt {
   return {
     stable: [FIXED, opts.agentSystemPrompt].join('\n\n'),

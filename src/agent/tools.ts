@@ -2,7 +2,7 @@
 // no shell: agents cannot run tests or typechecks, and verification happens in CI on the
 // pull request and in human review. Adding a fifth is a scope decision, not a fix.
 
-import { readFile, readdir, stat, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { z } from 'zod'
 
@@ -99,10 +99,19 @@ const search: Tool = {
   },
 }
 
+async function exists(target: string): Promise<boolean> {
+  try {
+    await stat(target)
+    return true
+  } catch {
+    return false
+  }
+}
+
 const writeFileTool: Tool = {
   name: 'write_file',
   description:
-    'Replace one exact string in a file with another. Fails if the old string appears zero times or more than once.',
+    'Replace one exact string in a file with another. Fails if the old string appears zero times or more than once. To create a new file, pass an empty old_text and the whole file body as new_text.',
   schema: z.object({
     path: z.string(),
     old_text: z.string(),
@@ -120,6 +129,18 @@ const writeFileTool: Tool = {
     }
 
     const target = resolveInside(workspace, file)
+
+    // Creating is the empty old_text case and only that case, so a mistyped path in an
+    // ordinary edit still errors instead of quietly leaving a new file behind.
+    if (old_text === '') {
+      if (await exists(target)) {
+        throw new Error(`${file} already exists, so old_text cannot be empty`)
+      }
+      await mkdir(path.dirname(target), { recursive: true })
+      await writeFile(target, new_text, 'utf8')
+      return `created ${file}`
+    }
+
     const before = await readFile(target, 'utf8')
 
     // Failing loudly on an ambiguous match rather than picking one: the model cannot see

@@ -7,6 +7,7 @@ import {
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 
+import AssigneeChip from '#/components/AssigneeChip.tsx'
 import AssigneePicker from '#/components/AssigneePicker.tsx'
 import {
   listMembers,
@@ -41,7 +42,7 @@ export const Route = createFileRoute('/projects/$key/tickets/$number')({
 })
 
 function TicketDetail() {
-  const { ticket, comments, members } = Route.useLoaderData()
+  const { ticket, comments, members, activeRun } = Route.useLoaderData()
   const { key, number } = Route.useParams()
   const router = useRouter()
   const [editingDescription, setEditingDescription] = useState(false)
@@ -117,9 +118,7 @@ function TicketDetail() {
                   >
                     <div className="flex items-center gap-2 text-xs text-neutral-600">
                       {/* Same chip as the board, and the same one an agent gets. */}
-                      <span className="rounded bg-neutral-200 px-1 font-mono">
-                        {comment.author_user_type === 'agent' ? 'A' : 'H'}
-                      </span>
+                      <AssigneeChip userType={comment.author_user_type} />
                       <span>{comment.author_display_name}</span>
                       <span className="text-neutral-400">
                         {new Date(comment.created_at).toLocaleString('en-GB')}
@@ -190,6 +189,11 @@ function TicketDetail() {
                 members={members}
                 value={ticket.assignee_id}
                 valueLabel={ticket.assignee_display_name}
+                disabledReason={
+                  activeRun
+                    ? `Run ${activeRun.run_id} is ${activeRun.status.toLowerCase()}. Reassigning is blocked until it finishes.`
+                    : null
+                }
                 onAssign={async (assigneeId) => {
                   await setAssignee({
                     data: { key, number: Number(number), assigneeId },

@@ -42,6 +42,19 @@ async function main() {
     [hai.user_id],
   )
 
+  // Inactive, and the only one anywhere in the data. The picker excludes inactive agents
+  // and the roster shows them, so without this neither behaviour can be told from a bug.
+  const archivist = await queryOne<UserRow>(
+    `INSERT INTO "user" (username, email, display_name, user_type)
+     VALUES ('archivist', 'archivist@relay.local', 'Archivist', 'agent')
+     RETURNING *`,
+  )
+  await query(
+    `INSERT INTO agent_profile (user_id, model_name, system_prompt, max_turns, token_budget, is_active)
+     VALUES ($1, 'claude-haiku-4-5', 'You are Archivist, an engineering peer working through Relay tickets.', 20, 60000, false)`,
+    [archivist.user_id],
+  )
+
   const project = await createProject({
     name: 'Relay',
     key: 'REL',
@@ -51,11 +64,12 @@ async function main() {
     createdBy: human.user_id,
   })
 
-  // createProject already made Hooman 'lead'; Sonny and Hai need membership rows too
-  // or they won't appear in the assignee picker.
+  // createProject already made Hooman 'lead'. The agents need membership rows too, and
+  // Archivist needs one despite being inactive or the roster has nothing to show either.
   await query(
-    `INSERT INTO project_membership (project_id, user_id, role) VALUES ($1, $2, 'member'), ($1, $3, 'member')`,
-    [project.project_id, sonny.user_id, hai.user_id],
+    `INSERT INTO project_membership (project_id, user_id, role)
+     VALUES ($1, $2, 'member'), ($1, $3, 'member'), ($1, $4, 'member')`,
+    [project.project_id, sonny.user_id, hai.user_id, archivist.user_id],
   )
 
   const tickets = [

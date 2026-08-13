@@ -6,6 +6,8 @@ import {
 } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 
+import AssigneeChip from '#/components/AssigneeChip.tsx'
+
 import NewTicket from '#/components/NewTicket.tsx'
 import type { TicketWithAssignee } from '#/domain/ticket.ts'
 import { listBoardTickets, listMembers } from '#/server/tickets.ts'
@@ -143,9 +145,7 @@ function Card({
         {/* An agent chip is the same shape, size and position as a human*/}
         {ticket.assignee_display_name ? (
           <span className="flex items-center gap-1">
-            <span className="rounded bg-neutral-200 px-1 font-mono">
-              {ticket.assignee_user_type === 'agent' ? 'A' : 'H'}
-            </span>
+            <AssigneeChip userType={ticket.assignee_user_type ?? 'human'} />
             {ticket.assignee_display_name}
           </span>
         ) : null}

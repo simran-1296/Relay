@@ -8,7 +8,7 @@ import type {
   Usage,
 } from '#/agent/client.ts'
 import { TOOLS, toolDefinitions, truncate } from '#/agent/tools.ts'
-import type { FailureReason } from '#/shared/values.ts'
+import type { EventType, FailureReason } from '#/shared/values.ts'
 
 export interface RunAgentInput {
   client: ModelClient
@@ -20,6 +20,10 @@ export interface RunAgentInput {
   workspace: string
   maxTurns: number
   tokenBudget: number
+  // CN3 lives here. The loop knows what happened and the database is somewhere else, so
+  // it hands each step to a caller that decides where it goes. Awaited, because an event
+  // written after the run finished would be out of order in the log the evaluation reads.
+  onEvent?: (event: { type: EventType; payload: unknown }) => Promise<void>
 }
 
 export interface AgentResult {
@@ -95,6 +99,10 @@ export async function runAgent(input: RunAgentInput): Promise<AgentResult> {
     finalText,
   })
 
+  const emit = async (event: { type: EventType; payload: unknown }) => {
+    if (input.onEvent) await input.onEvent(event)
+  }
+
   for (;;) {
     if (turns >= input.maxTurns) return done('Failed', 'max_turns')
 
@@ -108,6 +116,14 @@ export async function runAgent(input: RunAgentInput): Promise<AgentResult> {
     turns += 1
     usage = add(usage, response.usage)
     finalText = response.text || finalText
+
+    await emit({
+      type: 'turn',
+      payload: { turn: turns, usage: response.usage },
+    })
+    if (response.text) {
+      await emit({ type: 'llm_message', payload: { text: response.text } })
+    }
 
     // Checked after the turn rather than before it, because the cost of a turn is only
     // known once it has happened.
@@ -138,11 +154,19 @@ export async function runAgent(input: RunAgentInput): Promise<AgentResult> {
 
     const results: ToolResult[] = []
     for (const call of response.toolCalls) {
+      await emit({
+        type: 'tool_call',
+        payload: { name: call.name, input: call.input },
+      })
       const { content, isError } = await runTool(
         call.name,
         call.input,
         input.workspace,
       )
+      await emit({
+        type: 'tool_result',
+        payload: { name: call.name, isError, content },
+      })
       results.push({ toolCallId: call.id, content, isError })
     }
     messages.push({ role: 'tool', results })

@@ -107,6 +107,19 @@ export async function listRunEvents(runId: number): Promise<RunEventRow[]> {
   )
 }
 
+// What CN5 refuses a second run against. The picker reads it to disable itself, so the
+// index and the disabled control are answering the same question.
+export async function activeRunForTicket(
+  ticketId: number,
+): Promise<AgentRunRow | null> {
+  const [run] = await query<AgentRunRow>(
+    `SELECT * FROM agent_run
+     WHERE ticket_id = $1 AND status IN ('Queued', 'Running')`,
+    [ticketId],
+  )
+  return run ?? null
+}
+
 export async function getRun(runId: number): Promise<AgentRunRow | null> {
   const [run] = await query<AgentRunRow>(
     'SELECT * FROM agent_run WHERE run_id = $1',

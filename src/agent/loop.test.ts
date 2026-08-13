@@ -51,6 +51,7 @@ function run(client: ScriptedModelClient, dir: string, caps = {}) {
     client,
     model: 'test-model',
     systemPrompt: 'system',
+    systemPerRun: 'repository facts',
     task: 'do the thing',
     workspace: dir,
     maxTurns: 10,

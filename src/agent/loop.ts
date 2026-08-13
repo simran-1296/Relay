@@ -14,6 +14,8 @@ export interface RunAgentInput {
   client: ModelClient
   model: string
   systemPrompt: string
+  // Split from systemPrompt only so the adapter can cache the half that never changes.
+  systemPerRun: string
   task: string
   workspace: string
   maxTurns: number
@@ -99,6 +101,7 @@ export async function runAgent(input: RunAgentInput): Promise<AgentResult> {
     const response = await input.client.send({
       model: input.model,
       system: input.systemPrompt,
+      systemPerRun: input.systemPerRun,
       messages,
       tools,
     })

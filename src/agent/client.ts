@@ -34,7 +34,10 @@ export interface ToolDefinition {
 
 export interface ModelRequest {
   model: string
+  // Two halves so the adapter can put the cache breakpoint between them. Everything in
+  // system is identical run to run; systemPerRun carries the branch and never caches.
   system: string
+  systemPerRun: string
   messages: ConversationMessage[]
   tools: ToolDefinition[]
 }

@@ -60,14 +60,20 @@ export class AnthropicClient implements ModelClient {
     const response = await this.anthropic.messages.create({
       model: request.model,
       max_tokens: MAX_RESPONSE_TOKENS,
-      // The system prompt and tool schemas are the same on every turn of a run, so they
-      // are the prefix worth caching. Frozen on for every run rather than tuned per run.
+      // Off by decision, not by default. Thinking tokens count against the run budget and
+      // change how a run fails, and both are measured, so an SDK default that could move
+      // under a version bump is not something to inherit.
+      thinking: { type: 'disabled' },
+      // Two blocks, and the breakpoint between them is the point. The first is identical
+      // across every run of an agent so it caches; the second carries the branch and
+      // would end the prefix on every request if it sat inside the cached block.
       system: [
         {
           type: 'text',
           text: request.system,
           cache_control: { type: 'ephemeral' },
         },
+        { type: 'text', text: request.systemPerRun },
       ],
       tools: request.tools.map((tool) => ({
         name: tool.name,

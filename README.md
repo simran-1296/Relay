@@ -23,6 +23,10 @@ npm run worker       # worker process
 npm run test:server  # domain and worker tests, node's built-in test runner
 ```
 
+## Worker
+
+The worker polls for agent runs and processes them outside the web request cycle. Start one with `npm run worker`. You can run several worker processes at once against the same database to process runs concurrently.
+
 ---
 
 Welcome to your new TanStack Start app!

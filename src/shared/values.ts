@@ -35,3 +35,5 @@ export type FailureReason =
   | 'github_error'
   | 'refusal'
   | 'unrecognised_stop'
+  | 'agent_blocked'
+  | 'no_completion_marker'

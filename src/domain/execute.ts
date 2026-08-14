@@ -136,13 +136,20 @@ export async function executeRun(runId: number): Promise<void> {
 
     // The loop only knows the model stopped talking. Whether the ticket was done is
     // something only the agent can say, and a run that wrote nothing did not do it
-    // whatever it says. Both are needed: the marker catches an agent that gave up after
-    // editing something, the file check catches one that ignored the contract.
+    // whatever it says. A run that cannot state its own outcome is not counted as one:
+    // that is a distinct value rather than a silent pass, so it stays visible.
     const said = ending(result.finalText)
+    const agentReason =
+      said === 'blocked'
+        ? 'agent_blocked'
+        : said === 'unmarked'
+          ? 'no_completion_marker'
+          : !committed
+            ? 'agent_blocked'
+            : null
+
     const outcome =
-      result.outcome === 'Succeeded' && (said === 'blocked' || !committed)
-        ? 'Failed'
-        : result.outcome
+      result.outcome === 'Succeeded' && agentReason ? 'Failed' : result.outcome
 
     let pullRequest = null
     if (committed) {
@@ -165,12 +172,13 @@ export async function executeRun(runId: number): Promise<void> {
       [
         runId,
         outcome,
-        result.failureReason,
-        // TODO: failure_reason has no value for "the agent said it was blocked", so a
-        // blocked run carries a null reason and says it in words. needs migration 005
-        outcome === 'Failed' && !result.failureReason
-          ? `${said}, ${committed ? 'files changed' : 'no files changed'}`
-          : result.detail,
+        // A guardrail reason from the loop wins: budget_exceeded describes why the run
+        // stopped, and what the agent then said about it is the softer fact.
+        result.failureReason ?? agentReason,
+        result.detail ??
+          (agentReason
+            ? `${said}, ${committed ? 'files changed' : 'no files changed'}`
+            : null),
         result.usage.input_tokens,
         result.usage.output_tokens,
         result.usage.cache_read_input_tokens,

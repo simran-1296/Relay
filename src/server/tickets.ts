@@ -7,7 +7,6 @@ import { setResponseStatus } from '@tanstack/react-start/server'
 import { addComment, listComments } from '#/domain/comment.ts'
 import { NotAllowed, RunAlreadyActive } from '#/domain/errors.ts'
 import { getProjectForUser, listProjectMembers } from '#/domain/project.ts'
-import { executeRun } from '#/domain/execute.ts'
 import { activeRunForTicket } from '#/domain/run.ts'
 import {
   assignTicket,
@@ -136,10 +135,9 @@ export const setAssignee = createServerFn({ method: 'POST' })
   .handler(async ({ data }) => {
     try {
       const { ticket } = await requireTicket(data.key, data.number)
-      const { run } = await assignTicket(ticket.ticket_id, data.assigneeId)
-      // Awaited, so the request holds open for the length of the run. That is the cost
-      // of having no worker yet: once one claims Queued rows this call just returns.
-      if (run) await executeRun(run.run_id)
+      // Returns as soon as the row is committed (CN2). The run is Queued and a worker
+      // claims it; nothing here waits on a model call.
+      await assignTicket(ticket.ticket_id, data.assigneeId)
       return { error: null }
     } catch (err) {
       // The picker is meant to be disabled while a run is active, so this is the

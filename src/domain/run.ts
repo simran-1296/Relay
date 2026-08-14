@@ -107,6 +107,30 @@ export async function listRunEvents(runId: number): Promise<RunEventRow[]> {
   )
 }
 
+// The row is the message: there is no broker, and Postgres supplies the exclusion. The
+// inner SELECT locks one queued row; SKIP LOCKED makes a second worker step over it
+// rather than queue behind it, so two workers never wait on each other or share a run.
+// One statement, so a worker that dies mid-claim leaves the row Queued rather than half
+// taken. Oldest first, because a run that has waited longest has waited longest.
+export async function claimQueuedRun(
+  workerId: string,
+): Promise<AgentRunRow | null> {
+  const [run] = await query<AgentRunRow>(
+    `UPDATE agent_run
+     SET status = 'Running', started_at = now(), worker_id = $1, heartbeat_at = now()
+     WHERE run_id = (
+       SELECT run_id FROM agent_run
+       WHERE status = 'Queued'
+       ORDER BY created_at
+       FOR UPDATE SKIP LOCKED
+       LIMIT 1
+     )
+     RETURNING *`,
+    [workerId],
+  )
+  return run ?? null
+}
+
 // What CN5 refuses a second run against. The picker reads it to disable itself, so the
 // index and the disabled control are answering the same question.
 export async function activeRunForTicket(

@@ -86,10 +86,8 @@ export async function executeRun(runId: number): Promise<void> {
     appendRunEvent({ runId, eventType: type, payload })
 
   try {
-    await query(
-      `UPDATE agent_run SET status = 'Running', started_at = now() WHERE run_id = $1`,
-      [runId],
-    )
+    // Already Running: claiming the row is what set it, and doing it here as well would
+    // mean a run could be executing before anything had claimed it.
     await event('status_change', { to: 'Running' })
     await addComment({
       ticketId: ctx.ticket_id,

@@ -3,6 +3,7 @@
 
 import type { PoolClient } from 'pg'
 import { pool, query } from '#/db/pool.ts'
+import { ValidationError } from '#/domain/errors.ts'
 import { createRunForAssignment } from '#/domain/run.ts'
 import type { AgentRunRow, TicketRow } from '#/shared/rows.ts'
 import type { TicketPriority, TicketStatus, UserType } from '#/shared/values.ts'

@@ -33,13 +33,15 @@ export default function NewTicket({
   const [title, setTitle] = useState('')
   const [assigneeId, setAssigneeId] = useState<number | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  const [error, setError] = useState<string | null>(null)
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
     setSubmitting(true)
+    setError(null)
 
-    await addTicket({
+    const result = await addTicket({
       data: {
         key: projectKey,
         title,
@@ -51,6 +53,10 @@ export default function NewTicket({
     })
 
     setSubmitting(false)
+    if (result.error) {
+      setError(result.error)
+      return
+    }
     onCreated()
   }
 

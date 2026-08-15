@@ -3,9 +3,12 @@
 
 import type { PoolClient } from 'pg'
 import { pool, query } from '#/db/pool.ts'
+import { InvalidTicket } from '#/domain/errors.ts'
 import { createRunForAssignment } from '#/domain/run.ts'
 import type { AgentRunRow, TicketRow } from '#/shared/rows.ts'
 import type { TicketPriority, TicketStatus, UserType } from '#/shared/values.ts'
+
+const MAX_TITLE_LENGTH = 200
 
 export interface CreateTicketInput {
   projectId: number
@@ -44,6 +47,11 @@ async function runForAssignee(
 export async function createTicket(
   input: CreateTicketInput,
 ): Promise<TicketRow> {
+  if (input.title.length > MAX_TITLE_LENGTH)
+    throw new InvalidTicket(
+      `title must be ${MAX_TITLE_LENGTH} characters or fewer`,
+    )
+
   const client = await pool.connect()
   try {
     await client.query('BEGIN')

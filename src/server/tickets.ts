@@ -5,7 +5,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { setResponseStatus } from '@tanstack/react-start/server'
 
 import { addComment, listComments } from '#/domain/comment.ts'
-import { NotAllowed, RunAlreadyActive } from '#/domain/errors.ts'
+import { InvalidTicket, NotAllowed, RunAlreadyActive } from '#/domain/errors.ts'
 import { getProjectForUser, listProjectMembers } from '#/domain/project.ts'
 import { activeRunForTicket } from '#/domain/run.ts'
 import {
@@ -116,16 +116,22 @@ export const addTicket = createServerFn({ method: 'POST' })
     if (!project)
       throw new NotAllowed(`user ${user.user_id} cannot reach ${data.key}`)
 
-    const ticket = await createTicket({
-      projectId: project.project_id,
-      title: data.title.trim(),
-      description: data.description.trim() || undefined,
-      status: data.status,
-      priority: data.priority,
-      creatorId: user.user_id,
-      assigneeId: data.assigneeId ?? undefined,
-    })
-    return { number: ticket.number }
+    try {
+      const ticket = await createTicket({
+        projectId: project.project_id,
+        title: data.title.trim(),
+        description: data.description.trim() || undefined,
+        status: data.status,
+        priority: data.priority,
+        creatorId: user.user_id,
+        assigneeId: data.assigneeId ?? undefined,
+      })
+      return { number: ticket.number, error: null }
+    } catch (err) {
+      if (!(err instanceof InvalidTicket)) throw err
+      setResponseStatus(400)
+      return { number: null, error: 'Title must be 200 characters or fewer.' }
+    }
   })
 
 export const setAssignee = createServerFn({ method: 'POST' })

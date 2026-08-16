@@ -128,17 +128,58 @@ test('running out of turns fails as max_turns and stops asking', async () => {
 })
 
 test('exceeding the token budget fails as budget_exceeded', async () => {
-  const expensive = reply('tool_use', {
-    toolCalls: [{ id: 't1', name: 'list_files', input: {} }],
-    usage: { ...NO_TOKENS, input_tokens: 600, output_tokens: 200 },
-  })
-  const client = new ScriptedModelClient([expensive, expensive])
+  const growing = (input: number) =>
+    reply('tool_use', {
+      toolCalls: [{ id: 't1', name: 'list_files', input: {} }],
+      usage: { ...NO_TOKENS, input_tokens: input, output_tokens: 200 },
+    })
+  const client = new ScriptedModelClient([growing(600), growing(1200)])
 
   const result = await run(client, await workspace(), { tokenBudget: 1000 })
 
   assert.equal(result.failureReason, 'budget_exceeded')
   assert.equal(result.turns, 2)
   assert.equal(result.usage.input_tokens, 1200)
+})
+
+test('the budget weighs one turn, not the running total of every completion', async () => {
+  // Every completion is re-sent inside the next turn's input, so a budget that added the
+  // summed output to it would stop this run a turn early.
+  const turn = (input: number) =>
+    reply('tool_use', {
+      toolCalls: [{ id: 't1', name: 'list_files', input: {} }],
+      usage: { ...NO_TOKENS, input_tokens: input, output_tokens: 300 },
+    })
+  const client = new ScriptedModelClient([turn(400), turn(700), turn(900)])
+
+  const result = await run(client, await workspace(), { tokenBudget: 1000 })
+
+  assert.equal(result.failureReason, 'budget_exceeded')
+  assert.equal(result.turns, 3)
+})
+
+test('input_tokens counts each turn once, not the whole conversation per turn', async () => {
+  // Each turn's prompt contains the previous one, so these are conversation sizes, not
+  // per-turn costs. 300 of new text arrives between each pair.
+  const growing = (input: number) =>
+    reply('tool_use', {
+      toolCalls: [{ id: 't1', name: 'list_files', input: {} }],
+      usage: { ...NO_TOKENS, input_tokens: input, output_tokens: 50 },
+    })
+  const client = new ScriptedModelClient([
+    growing(500),
+    growing(800),
+    reply('end_turn', {
+      usage: { ...NO_TOKENS, input_tokens: 1100, output_tokens: 50 },
+    }),
+  ])
+
+  const result = await run(client, await workspace(), { tokenBudget: 100000 })
+
+  assert.equal(result.turns, 3)
+  assert.equal(result.usage.input_tokens, 1100)
+  assert.notEqual(result.usage.input_tokens, 2400)
+  assert.equal(result.usage.output_tokens, 150)
 })
 
 test('cache reads do not count against the budget', async () => {

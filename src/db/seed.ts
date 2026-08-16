@@ -27,7 +27,7 @@ async function main() {
   )
   await query(
     `INSERT INTO agent_profile (user_id, model_name, system_prompt, max_turns, token_budget)
-     VALUES ($1, 'claude-sonnet-5', 'You are Sonny, an engineering peer working through Relay tickets.', 20, 100000)`,
+     VALUES ($1, 'claude-sonnet-5', 'You are Sonny, an engineering peer working through Relay tickets.', 20, 30000)`,
     [sonny.user_id],
   )
 
@@ -36,9 +36,11 @@ async function main() {
      VALUES ('hai', 'hai@relay.local', 'Hai', 'agent')
      RETURNING *`,
   )
+  // 30,000 against 20 turns. A full-length run of the shape seen so far costs 25,000 to
+  // 29,000, so a normal run finishes and budget_exceeded stays reachable for a heavy one.
   await query(
     `INSERT INTO agent_profile (user_id, model_name, system_prompt, max_turns, token_budget)
-     VALUES ($1, 'claude-haiku-4-5-20251001', 'You are Hai, an engineering peer working through Relay tickets.', 20, 100000)`,
+     VALUES ($1, 'claude-haiku-4-5-20251001', 'You are Hai, an engineering peer working through Relay tickets.', 20, 30000)`,
     [hai.user_id],
   )
 

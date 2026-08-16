@@ -44,9 +44,15 @@ const EMPTY_USAGE: Usage = {
   cache_creation_input_tokens: 0,
 }
 
+// Every turn re-sends the whole conversation, so a turn's input_tokens already contains
+// every earlier turn's. Summing them charges the same tokens once per remaining turn and
+// grows with the square of the turn count. The running maximum is the sum of the per-turn
+// increases, which is what the conversation actually holds.
+// The billing figure is the cumulative one and is not this. Recover it by summing the
+// turn events for a run, which are append-only and keep each turn's raw usage.
 function add(total: Usage, turn: Usage): Usage {
   return {
-    input_tokens: total.input_tokens + turn.input_tokens,
+    input_tokens: Math.max(total.input_tokens, turn.input_tokens),
     output_tokens: total.output_tokens + turn.output_tokens,
     cache_read_input_tokens:
       total.cache_read_input_tokens + turn.cache_read_input_tokens,
@@ -55,10 +61,12 @@ function add(total: Usage, turn: Usage): Usage {
   }
 }
 
+// Takes one turn, not the accumulated total. A turn's input already contains every earlier
+// completion, so adding the summed output to it would count all but the last one twice.
 // Cache reads and writes are excluded on purpose. The budget is a spend guard, and a
 // cache read is billed at a fraction of a fresh input token.
-function billable(usage: Usage): number {
-  return usage.input_tokens + usage.output_tokens
+function billable(turn: Usage): number {
+  return turn.input_tokens + turn.output_tokens
 }
 
 async function runTool(
@@ -127,7 +135,7 @@ export async function runAgent(input: RunAgentInput): Promise<AgentResult> {
 
     // Checked after the turn rather than before it, because the cost of a turn is only
     // known once it has happened.
-    if (billable(usage) > input.tokenBudget) {
+    if (billable(response.usage) > input.tokenBudget) {
       return done('Failed', 'budget_exceeded')
     }
 

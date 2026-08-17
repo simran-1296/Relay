@@ -10,7 +10,7 @@
     "generate-routes": "tsr generate",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --env-file=.env --test",
+    "test": "node --env-file=.env --test --test-concurrency=1",
     "test:web": "vitest run",
     "worker": "node --env-file=.env src/worker/index.ts",
     "migrate": "node --env-file=.env src/db/migrate.ts",

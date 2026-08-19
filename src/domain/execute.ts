@@ -1,10 +1,6 @@
 // Takes a queued run through to a pull request. Called synchronously by the web process
 // for now, and by the worker once one exists. Nothing here knows which is calling.
 
-import { mkdtemp, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-
 import { AnthropicClient } from '#/agent/anthropic.ts'
 import { runAgent } from '#/agent/loop.ts'
 import { buildSystemPrompt, ending } from '#/agent/preamble.ts'
@@ -19,6 +15,8 @@ import {
   pushBranch,
 } from '#/github/git.ts'
 import { openPullRequest } from '#/github/pull-request.ts'
+import { SandboxError, startSandbox } from '#/sandbox/container.ts'
+import type { Sandbox } from '#/sandbox/container.ts'
 import { requiredEnv } from '#/shared/env.ts'
 
 interface RunContext {
@@ -80,11 +78,10 @@ export async function executeRun(runId: number): Promise<void> {
     defaultBranch: ctx.default_branch,
     token: requiredEnv(ctx.github_token_ref),
   }
-  const workspace = await mkdtemp(join(tmpdir(), `relay-run-${runId}-`))
-
   const event = (type: 'status_change' | 'error', payload: unknown) =>
     appendRunEvent({ runId, eventType: type, payload })
 
+  let sandbox: Sandbox | null = null
   try {
     // Already Running: claiming the row is what set it, and doing it here as well would
     // mean a run could be executing before anything had claimed it.
@@ -95,9 +92,19 @@ export async function executeRun(runId: number): Promise<void> {
       body: `Starting run ${runId} on ${ctx.github_owner}/${ctx.github_repo}.`,
     })
 
-    const baseSha = await cloneRepo(target, workspace)
+    // Started inside the try, so a machine with no Docker daemon fails the run with a
+    // reason on the row instead of leaving it Running for the reaper to find.
+    sandbox = await startSandbox(runId, target)
+
+    const baseSha = await cloneRepo(sandbox, target)
     const branch = branchName(ctx.project_key, ctx.ticket_number, ctx.title)
-    await createBranch(workspace, branch)
+    await createBranch(sandbox.git, branch)
+
+    // From here until the push the container holds no network at all, so every moment at
+    // which the agent acts is a moment nothing is reachable from inside it.
+    await sandbox.detachNetwork()
+    await sandbox.assertOffline()
+
     await query(
       'UPDATE agent_run SET base_sha = $2, branch_name = $3 WHERE run_id = $1',
       [runId, baseSha, branch],
@@ -115,7 +122,7 @@ export async function executeRun(runId: number): Promise<void> {
       systemPrompt: prompt.stable,
       systemPerRun: prompt.perRun,
       task: `${ticketKey}: ${ctx.title}\n\n${ctx.description ?? ''}`.trim(),
-      workspace,
+      runTool: sandbox.runTool,
       maxTurns: ctx.max_turns,
       tokenBudget: ctx.token_budget,
       onEvent: async (e) => {
@@ -124,7 +131,7 @@ export async function executeRun(runId: number): Promise<void> {
     })
 
     const committed = await commitAll(
-      workspace,
+      sandbox.git,
       commitSubject(result.finalText, ticketKey),
       {
         name: ctx.agent_name,
@@ -151,7 +158,9 @@ export async function executeRun(runId: number): Promise<void> {
 
     let pullRequest = null
     if (committed) {
-      await pushBranch(workspace, target, branch)
+      await sandbox.attachNetwork()
+      await pushBranch(sandbox.git, branch)
+      await sandbox.detachNetwork()
       pullRequest = await openPullRequest({
         target,
         branch,
@@ -204,13 +213,22 @@ export async function executeRun(runId: number): Promise<void> {
     await event('error', { message: summary })
     await query(
       `UPDATE agent_run
-       SET status = 'Failed', failure_reason = 'github_error', error_summary = $2,
+       SET status = 'Failed', failure_reason = $3, error_summary = $2,
            finished_at = now()
        WHERE run_id = $1 AND status = 'Running'`,
-      [runId, summary],
+      [
+        runId,
+        summary,
+        err instanceof SandboxError ? 'sandbox_error' : 'github_error',
+      ],
     )
     throw err
   } finally {
-    await rm(workspace, { recursive: true, force: true })
+    try {
+      await sandbox?.destroy()
+    } catch {
+      // Throwing here would replace whatever the run actually failed on. A container that
+      // outlives its run is what the janitor is for.
+    }
   }
 }

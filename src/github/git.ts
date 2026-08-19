@@ -1,9 +1,8 @@
-// Git against a workspace directory, through execFile with argv arrays. Never a shell
-// string: the branch name and commit message both carry ticket text the agent influenced.
+// Git commands as argv arrays, never a shell string: the branch name and commit message
+// both carry ticket text the agent influenced. Where the commands run is the caller's
+// choice, so the same functions serve a host directory and a container.
 
 import { execFile } from 'node:child_process'
-import { readFile } from 'node:fs/promises'
-import { join } from 'node:path'
 import { promisify } from 'node:util'
 
 const run = promisify(execFile)
@@ -15,56 +14,67 @@ export interface RepoTarget {
   token: string
 }
 
-// Sent as a per-invocation header rather than embedded in the remote URL. A URL with the
-// token in it is written to .git/config, which sits inside the workspace the agent can
-// read, and read_file would hand the credential straight back to the model.
-function authArgs(token: string): string[] {
+// One git invocation. The two implementations are a host directory, used by the tests,
+// and the run's container, which is what ships.
+export type GitRunner = (args: string[]) => Promise<string>
+
+// Cloning needs to read the config file as well as run commands, and both have to happen
+// wherever the clone is.
+export interface Workspace {
+  git: GitRunner
+  readGitConfig: () => Promise<string>
+}
+
+export function hostGit(cwd: string): GitRunner {
+  return async (args) => {
+    const { stdout } = await run('git', args, {
+      cwd,
+      maxBuffer: 10 * 1024 * 1024,
+    })
+    return stdout.trim()
+  }
+}
+
+// Handed to git through GIT_CONFIG_* in the container's environment rather than on a
+// command line, so the token reaches no argv on either side of the boundary.
+export function authHeader(token: string): string {
   const basic = Buffer.from(`x-access-token:${token}`).toString('base64')
-  return ['-c', `http.extraHeader=Authorization: Basic ${basic}`]
+  return `Authorization: Basic ${basic}`
 }
 
-async function git(cwd: string, args: string[]): Promise<string> {
-  const { stdout } = await run('git', args, {
-    cwd,
-    maxBuffer: 10 * 1024 * 1024,
-  })
-  return stdout.trim()
-}
-
-// Run after every clone rather than trusting authArgs to have worked. A later wrapper
-// that sets a remote URL would put the token here and nothing would say so.
+// Run after every clone rather than trusting the credential to have stayed out of the
+// file. A later change that set an authenticated remote URL would put the token here, and
+// the agent can read the workspace.
+// The raw bytes, not git config --list: the parser discards comments, so a token left in
+// one would be invisible to the check that exists to find it.
 export async function assertTokenAbsent(
-  workspace: string,
+  readGitConfig: () => Promise<string>,
   token: string,
 ): Promise<void> {
-  const path = join(workspace, '.git', 'config')
-  const config = await readFile(path, 'utf8')
-  if (config.includes(token)) throw new Error(`${path} contains the token`)
+  const config = await readGitConfig()
+  if (config.includes(token)) {
+    throw new Error('.git/config contains the token')
+  }
 }
 
 // Returns the commit the workspace was cloned at, which is what agent_run.base_sha
-// records.
+// records. Clones into the runner's own working directory, which already exists.
 export async function cloneRepo(
+  workspace: Workspace,
   target: RepoTarget,
-  workspace: string,
 ): Promise<string> {
   const url = `https://github.com/${target.owner}/${target.repo}.git`
-  await run(
-    'git',
-    [
-      ...authArgs(target.token),
-      'clone',
-      '--depth',
-      '1',
-      '--branch',
-      target.defaultBranch,
-      url,
-      workspace,
-    ],
-    { maxBuffer: 10 * 1024 * 1024 },
-  )
-  await assertTokenAbsent(workspace, target.token)
-  return git(workspace, ['rev-parse', 'HEAD'])
+  await workspace.git([
+    'clone',
+    '--depth',
+    '1',
+    '--branch',
+    target.defaultBranch,
+    url,
+    '.',
+  ])
+  await assertTokenAbsent(workspace.readGitConfig, target.token)
+  return workspace.git(['rev-parse', 'HEAD'])
 }
 
 // agent/REL-9-fix-the-board-header. // Number first so the branch identifies its ticket.
@@ -83,10 +93,10 @@ export function branchName(
 }
 
 export async function createBranch(
-  workspace: string,
+  git: GitRunner,
   branch: string,
 ): Promise<void> {
-  await git(workspace, ['checkout', '-b', branch])
+  await git(['checkout', '-b', branch])
 }
 
 // Author is the agent, not the human, so git log keeps agent-written commits separate
@@ -99,15 +109,15 @@ export interface CommitAuthor {
 // False when the agent changed nothing, so a run that edited no files does not produce an
 // empty commit and a pull request with no diff.
 export async function commitAll(
-  workspace: string,
+  git: GitRunner,
   message: string,
   author: CommitAuthor,
 ): Promise<boolean> {
-  await git(workspace, ['add', '-A'])
-  const staged = await git(workspace, ['diff', '--cached', '--name-only'])
+  await git(['add', '-A'])
+  const staged = await git(['diff', '--cached', '--name-only'])
   if (!staged) return false
 
-  await git(workspace, [
+  await git([
     '-c',
     `user.name=${author.name}`,
     '-c',
@@ -120,15 +130,8 @@ export async function commitAll(
 }
 
 export async function pushBranch(
-  workspace: string,
-  target: RepoTarget,
+  git: GitRunner,
   branch: string,
 ): Promise<void> {
-  await git(workspace, [
-    ...authArgs(target.token),
-    'push',
-    '--set-upstream',
-    'origin',
-    branch,
-  ])
+  await git(['push', '--set-upstream', 'origin', branch])
 }

@@ -21,8 +21,8 @@ export function truncate(output: string): string {
 }
 
 // Everything a tool touches is resolved against the workspace and refused if it escapes.
-// The model chooses these paths, so this is the only thing standing between it and the
-// rest of the machine until the sandbox lands.
+// This runs inside the run's container, so an escape would reach the container rather than
+// the machine. It stays because the refusal is a message the model reads and acts on.
 function resolveInside(workspace: string, relative: string): string {
   const root = path.resolve(workspace)
   const target = path.resolve(root, relative)
@@ -164,4 +164,23 @@ export function toolDefinitions(): ToolDefinition[] {
     description: tool.description,
     input_schema: z.toJSONSchema(tool.schema),
   }))
+}
+
+// Lives here rather than in the loop because it has to run wherever the tools run, and
+// both of these strings reach the model.
+export async function runTool(
+  name: string,
+  input: unknown,
+  workspace: string,
+): Promise<{ content: string; isError: boolean }> {
+  const tool = TOOLS.find((candidate) => candidate.name === name)
+  if (!tool) return { content: `no tool named ${name}`, isError: true }
+
+  try {
+    return { content: await tool.run(input, workspace), isError: false }
+  } catch (err) {
+    // Returned to the model rather than thrown, so it can correct a bad path or an
+    // ambiguous edit itself. A tool that fails is a turn, not the end of the run.
+    return { content: truncate(String(err)), isError: true }
+  }
 }

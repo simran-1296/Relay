@@ -4,7 +4,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { appendFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -14,10 +14,13 @@ import {
   branchName,
   commitAll,
   createBranch,
+  hostGit,
 } from '#/github/git.ts'
 
 const run = promisify(execFile)
 const author = { name: 'Sonny', email: 'sonny@relay.test' }
+const gitConfig = (dir: string) => () =>
+  readFile(join(dir, '.git', 'config'), 'utf8')
 
 async function repo(t: { after: (fn: () => Promise<unknown>) => void }) {
   const dir = await mkdtemp(join(tmpdir(), 'relay-git-test-'))
@@ -55,11 +58,14 @@ test('a title with nothing usable still gives a valid branch', () => {
 test('committing with nothing staged reports false and writes no commit', async (t) => {
   const dir = await repo(t)
   await writeFile(join(dir, 'a.txt'), 'first\n')
-  assert.equal(await commitAll(dir, 'first commit', author), true)
+  assert.equal(await commitAll(hostGit(dir), 'first commit', author), true)
 
   // An agent that edits nothing must not produce an empty commit and then a pull
   // request with no diff in it.
-  assert.equal(await commitAll(dir, 'should not happen', author), false)
+  assert.equal(
+    await commitAll(hostGit(dir), 'should not happen', author),
+    false,
+  )
 
   const { stdout } = await run('git', ['rev-list', '--count', 'HEAD'], {
     cwd: dir,
@@ -70,7 +76,7 @@ test('committing with nothing staged reports false and writes no commit', async 
 test('the commit is authored by the agent, not by whoever runs the worker', async (t) => {
   const dir = await repo(t)
   await writeFile(join(dir, 'a.txt'), 'first\n')
-  await commitAll(dir, 'first commit', author)
+  await commitAll(hostGit(dir), 'first commit', author)
 
   const { stdout } = await run('git', ['log', '-1', '--pretty=%an <%ae>'], {
     cwd: dir,
@@ -88,7 +94,7 @@ test('a token written into the remote URL is caught', async (t) => {
   )
 
   await assert.rejects(
-    () => assertTokenAbsent(dir, 'secret-tok'),
+    () => assertTokenAbsent(gitConfig(dir), 'secret-tok'),
     /contains the token/,
   )
 })
@@ -99,16 +105,28 @@ test('a clean remote URL passes the token check', async (t) => {
     cwd: dir,
   })
 
-  await assertTokenAbsent(dir, 'secret-tok')
+  await assertTokenAbsent(gitConfig(dir), 'secret-tok')
+})
+
+test('a token left anywhere in the config file is caught, not only in a value', async (t) => {
+  const dir = await repo(t)
+  // What git's own parser drops on the floor, which is the half a check on parsed values
+  // would never see.
+  await appendFile(join(dir, '.git', 'config'), '\t# left behind: secret-tok\n')
+
+  await assert.rejects(
+    () => assertTokenAbsent(gitConfig(dir), 'secret-tok'),
+    /contains the token/,
+  )
 })
 
 test('a new branch starts from the current commit', async (t) => {
   const dir = await repo(t)
   await writeFile(join(dir, 'a.txt'), 'first\n')
-  await commitAll(dir, 'first commit', author)
+  await commitAll(hostGit(dir), 'first commit', author)
   const before = await run('git', ['rev-parse', 'HEAD'], { cwd: dir })
 
-  await createBranch(dir, 'agent/REL-1-something')
+  await createBranch(hostGit(dir), 'agent/REL-1-something')
 
   const current = await run('git', ['branch', '--show-current'], { cwd: dir })
   assert.equal(current.stdout.trim(), 'agent/REL-1-something')

@@ -10,7 +10,7 @@ import path from 'node:path'
 import { ScriptedModelClient } from '#/agent/client.ts'
 import type { ModelResponse, Usage } from '#/agent/client.ts'
 import { runAgent } from '#/agent/loop.ts'
-import { MAX_OUTPUT_BYTES, TOOLS, truncate } from '#/agent/tools.ts'
+import { MAX_OUTPUT_BYTES, TOOLS, runTool, truncate } from '#/agent/tools.ts'
 
 const NO_TOKENS: Usage = {
   input_tokens: 0,
@@ -53,7 +53,7 @@ function run(client: ScriptedModelClient, dir: string, caps = {}) {
     systemPrompt: 'system',
     systemPerRun: 'repository facts',
     task: 'do the thing',
-    workspace: dir,
+    runTool: (name, input) => runTool(name, input, dir),
     maxTurns: 10,
     tokenBudget: 1000,
     ...caps,

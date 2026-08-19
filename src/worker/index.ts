@@ -5,7 +5,8 @@ import { hostname } from 'node:os'
 
 import { pool } from '#/db/pool.ts'
 import { executeRun } from '#/domain/execute.ts'
-import { claimQueuedRun } from '#/domain/run.ts'
+import { claimQueuedRun, runningRunIds } from '#/domain/run.ts'
+import { destroySandbox, labelledRunIds } from '#/sandbox/container.ts'
 
 if (!process.env.DATABASE_URL) {
   throw new Error('DATABASE_URL is not set')
@@ -22,6 +23,17 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
 }
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+// A killed worker runs no cleanup, so its container is still here. Only runs that have
+// reached a terminal state are reaped, because a Running one may belong to a live worker.
+// TODO: nothing moves a crashed worker's run out of Running yet, so its container
+// survives every boot until the heartbeat reaper exists
+const running = new Set(await runningRunIds())
+for (const runId of await labelledRunIds()) {
+  if (running.has(runId)) continue
+  await destroySandbox(runId)
+  console.log(`reaped sandbox for run ${runId}`)
+}
 
 console.log(`worker ${workerId} polling`)
 

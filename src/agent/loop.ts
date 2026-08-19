@@ -7,7 +7,7 @@ import type {
   ToolResult,
   Usage,
 } from '#/agent/client.ts'
-import { TOOLS, toolDefinitions, truncate } from '#/agent/tools.ts'
+import { toolDefinitions } from '#/agent/tools.ts'
 import type { EventType, FailureReason } from '#/shared/values.ts'
 
 export interface RunAgentInput {
@@ -17,7 +17,12 @@ export interface RunAgentInput {
   // Split from systemPrompt only so the adapter can cache the half that never changes.
   systemPerRun: string
   task: string
-  workspace: string
+  // Where the tools actually run. In a run that is the sandbox container; in the tests it
+  // is a temporary directory, which is the only reason the loop can be tested at all.
+  runTool: (
+    name: string,
+    input: unknown,
+  ) => Promise<{ content: string; isError: boolean }>
   maxTurns: number
   tokenBudget: number
   // CN3 lives here. The loop knows what happened and the database is somewhere else, so
@@ -67,23 +72,6 @@ function add(total: Usage, turn: Usage): Usage {
 // cache read is billed at a fraction of a fresh input token.
 function billable(turn: Usage): number {
   return turn.input_tokens + turn.output_tokens
-}
-
-async function runTool(
-  name: string,
-  input: unknown,
-  workspace: string,
-): Promise<{ content: string; isError: boolean }> {
-  const tool = TOOLS.find((candidate) => candidate.name === name)
-  if (!tool) return { content: `no tool named ${name}`, isError: true }
-
-  try {
-    return { content: await tool.run(input, workspace), isError: false }
-  } catch (err) {
-    // Returned to the model rather than thrown, so it can correct a bad path or an
-    // ambiguous edit itself. A tool that fails is a turn, not the end of the run.
-    return { content: truncate(String(err)), isError: true }
-  }
 }
 
 export async function runAgent(input: RunAgentInput): Promise<AgentResult> {
@@ -166,11 +154,7 @@ export async function runAgent(input: RunAgentInput): Promise<AgentResult> {
         type: 'tool_call',
         payload: { name: call.name, input: call.input },
       })
-      const { content, isError } = await runTool(
-        call.name,
-        call.input,
-        input.workspace,
-      )
+      const { content, isError } = await input.runTool(call.name, call.input)
       await emit({
         type: 'tool_result',
         payload: { name: call.name, isError, content },

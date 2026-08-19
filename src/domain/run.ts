@@ -144,6 +144,15 @@ export async function activeRunForTicket(
   return run ?? null
 }
 
+// The janitor's side of the question. A container whose run is still Running may belong
+// to a worker that is alive, so only terminal runs make their container reapable.
+export async function runningRunIds(): Promise<number[]> {
+  const rows = await query<{ run_id: number }>(
+    "SELECT run_id FROM agent_run WHERE status = 'Running'",
+  )
+  return rows.map((row) => row.run_id)
+}
+
 export async function getRun(runId: number): Promise<AgentRunRow | null> {
   const [run] = await query<AgentRunRow>(
     'SELECT * FROM agent_run WHERE run_id = $1',

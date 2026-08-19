@@ -37,3 +37,4 @@ export type FailureReason =
   | 'unrecognised_stop'
   | 'agent_blocked'
   | 'no_completion_marker'
+  | 'sandbox_error'

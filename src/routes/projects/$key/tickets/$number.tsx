@@ -4,11 +4,13 @@ import {
   notFound,
   useRouter,
 } from '@tanstack/react-router'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 
 import AssigneeChip from '#/components/AssigneeChip.tsx'
 import AssigneePicker from '#/components/AssigneePicker.tsx'
+import RunPanel from '#/components/RunPanel.tsx'
+import { cancelRun } from '#/server/runs.ts'
 import {
   listMembers,
   loadTicket,
@@ -29,6 +31,9 @@ const STATUSES: TicketStatus[] = [
 
 const PRIORITIES: TicketPriority[] = ['Urgent', 'High', 'Medium', 'Low', 'None']
 
+// Matches the board. A live run changes underneath the page and nothing pushes state in.
+const POLL_MS = 5000
+
 export const Route = createFileRoute('/projects/$key/tickets/$number')({
   component: TicketDetail,
   loader: async ({ params }) => {
@@ -42,10 +47,20 @@ export const Route = createFileRoute('/projects/$key/tickets/$number')({
 })
 
 function TicketDetail() {
-  const { ticket, comments, members, activeRun } = Route.useLoaderData()
+  const { ticket, comments, members, activeRun, latestRun, runProgress } =
+    Route.useLoaderData()
   const { key, number } = Route.useParams()
   const router = useRouter()
   const [editingDescription, setEditingDescription] = useState(false)
+
+  const runIsLive =
+    latestRun?.status === 'Queued' || latestRun?.status === 'Running'
+
+  useEffect(() => {
+    if (!runIsLive) return
+    const timer = setInterval(() => router.invalidate(), POLL_MS)
+    return () => clearInterval(timer)
+  }, [router, runIsLive])
 
   async function save(fields: Parameters<typeof saveTicket>[0]['data']) {
     await saveTicket({ data: fields })
@@ -211,6 +226,59 @@ function TicketDetail() {
               </span>
             </div>
           </div>
+
+          {latestRun && runProgress ? (
+            <div className="mt-4 flex flex-col gap-4">
+              <RunPanel
+                run={latestRun}
+                turnsUsed={runProgress.turns_used}
+                maxTurns={runProgress.max_turns}
+                tokensUsed={runProgress.tokens_used}
+                tokenBudget={runProgress.token_budget}
+                projectKey={key}
+                onCancel={async () => {
+                  await cancelRun({
+                    data: { key, runId: latestRun.run_id },
+                  })
+                  await router.invalidate()
+                }}
+              />
+
+              {latestRun.branch_name ? (
+                <div className="flex flex-col gap-2 rounded border border-neutral-200 p-4 text-sm">
+                  <h2 className="text-xs font-semibold tracking-wide text-neutral-500 uppercase">
+                    GitHub
+                  </h2>
+                  {latestRun.pr_number ? (
+                    <p className="flex justify-between">
+                      <span className="text-neutral-500">
+                        PR #{latestRun.pr_number}
+                      </span>
+                      <span>{latestRun.pr_state}</span>
+                    </p>
+                  ) : (
+                    <p className="text-neutral-500">No pull request</p>
+                  )}
+                  <p className="font-mono text-xs break-all text-neutral-600">
+                    {latestRun.branch_name}
+                  </p>
+                  {latestRun.pr_url ? (
+                    <a href={latestRun.pr_url} className="underline">
+                      Open on GitHub
+                    </a>
+                  ) : null}
+                  {/* Stays, rather than being a placeholder for the webhook: with nothing
+                      pushing pull request state in, this is how it arrives. */}
+                  <button
+                    onClick={() => router.invalidate()}
+                    className="rounded border border-neutral-300 px-2 py-1"
+                  >
+                    Refresh
+                  </button>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
         </aside>
       </div>
     </main>

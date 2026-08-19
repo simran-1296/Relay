@@ -7,7 +7,11 @@ import { setResponseStatus } from '@tanstack/react-start/server'
 import { addComment, listComments } from '#/domain/comment.ts'
 import { InvalidTicket, NotAllowed, RunAlreadyActive } from '#/domain/errors.ts'
 import { getProjectForUser, listProjectMembers } from '#/domain/project.ts'
-import { activeRunForTicket } from '#/domain/run.ts'
+import {
+  activeRunForTicket,
+  getRunProgress,
+  latestRunForTicket,
+} from '#/domain/run.ts'
 import {
   assignTicket,
   createTicket,
@@ -54,10 +58,16 @@ export const loadTicket = createServerFn()
     const found = await findTicket(data.key, data.number)
     if (!found) return null
 
+    // The picker reads activeRun to disable itself; the panel needs the terminal ones
+    // too, and they are the same row whenever a run is live.
+    const latestRun = await latestRunForTicket(found.ticket.ticket_id)
+
     return {
       ticket: found.ticket,
       comments: await listComments(found.ticket.ticket_id),
       activeRun: await activeRunForTicket(found.ticket.ticket_id),
+      latestRun,
+      runProgress: latestRun ? await getRunProgress(latestRun.run_id) : null,
     }
   })
 

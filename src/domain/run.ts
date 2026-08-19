@@ -144,6 +144,55 @@ export async function activeRunForTicket(
   return run ?? null
 }
 
+// What the run panel reads. activeRunForTicket answers CN5 and stops at Queued and
+// Running, but the panel has to draw terminal runs too, so this one ignores status.
+export async function latestRunForTicket(
+  ticketId: number,
+): Promise<AgentRunRow | null> {
+  const [run] = await query<AgentRunRow>(
+    `SELECT * FROM agent_run WHERE ticket_id = $1
+     ORDER BY created_at DESC, run_id DESC LIMIT 1`,
+    [ticketId],
+  )
+  return run ?? null
+}
+
+// Turns are counted from the log rather than stored on the run, because the log is what
+// the evaluation reads and a second copy could disagree with it.
+export interface RunProgress {
+  turns_used: number
+  max_turns: number
+  tokens_used: number
+  token_budget: number
+  agent_name: string
+  project_key: string
+  ticket_number: number
+}
+
+export async function getRunProgress(
+  runId: number,
+): Promise<RunProgress | null> {
+  const [progress] = await query<RunProgress>(
+    `SELECT
+       (SELECT count(*)::int FROM run_event e
+        WHERE e.run_id = r.run_id AND e.event_type = 'turn') AS turns_used,
+       p.max_turns,
+       r.input_tokens + r.output_tokens AS tokens_used,
+       p.token_budget,
+       u.display_name AS agent_name,
+       pr.key AS project_key,
+       t.number AS ticket_number
+     FROM agent_run r
+     JOIN "user" u ON u.user_id = r.agent_id
+     JOIN agent_profile p ON p.user_id = r.agent_id
+     JOIN ticket t ON t.ticket_id = r.ticket_id
+     JOIN project pr ON pr.project_id = t.project_id
+     WHERE r.run_id = $1`,
+    [runId],
+  )
+  return progress ?? null
+}
+
 // CN6, both halves. A run whose worker stopped saying it was alive ends as Failed with a
 // reason, and nothing anywhere puts it back to Queued, so no retry can happen quietly.
 // Returns what it terminated, because their containers are now reapable.

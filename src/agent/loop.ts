@@ -23,6 +23,10 @@ export interface RunAgentInput {
     name: string,
     input: unknown,
   ) => Promise<{ content: string; isError: boolean }>
+  // Called at each turn boundary, before the model is asked again. Records that the run is
+  // alive and says whether a stop has been requested, in one round trip rather than two
+  // because both are answers about the same instant.
+  atTurnBoundary?: () => Promise<{ cancelled: boolean }>
   maxTurns: number
   tokenBudget: number
   // CN3 lives here. The loop knows what happened and the database is somewhere else, so
@@ -32,7 +36,7 @@ export interface RunAgentInput {
 }
 
 export interface AgentResult {
-  outcome: 'Succeeded' | 'Failed'
+  outcome: 'Succeeded' | 'Failed' | 'Cancelled'
   failureReason: FailureReason | null
   // Populated when the model stops for a reason the loop does not recognise, so the
   // literal string survives into the run record instead of being flattened.
@@ -101,6 +105,12 @@ export async function runAgent(input: RunAgentInput): Promise<AgentResult> {
 
   for (;;) {
     if (turns >= input.maxTurns) return done('Failed', 'max_turns')
+
+    // Cooperative, so the run stops between turns rather than mid-call: the model is never
+    // abandoned halfway and the event log always ends on a turn boundary.
+    if (input.atTurnBoundary && (await input.atTurnBoundary()).cancelled) {
+      return done('Cancelled', null)
+    }
 
     const response = await input.client.send({
       model: input.model,

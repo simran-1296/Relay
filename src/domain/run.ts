@@ -144,11 +144,42 @@ export async function activeRunForTicket(
   return run ?? null
 }
 
-// The janitor's side of the question. A container whose run is still Running may belong
-// to a worker that is alive, so only terminal runs make their container reapable.
-export async function runningRunIds(): Promise<number[]> {
+// CN6, both halves. A run whose worker stopped saying it was alive ends as Failed with a
+// reason, and nothing anywhere puts it back to Queued, so no retry can happen quietly.
+// Returns what it terminated, because their containers are now reapable.
+export async function reapStalledRuns(staleSeconds: number): Promise<number[]> {
   const rows = await query<{ run_id: number }>(
-    "SELECT run_id FROM agent_run WHERE status = 'Running'",
+    `UPDATE agent_run
+     SET status = 'Failed', failure_reason = 'worker_lost', finished_at = now(),
+         error_summary = $2
+     WHERE status = 'Running'
+       AND heartbeat_at < now() - make_interval(secs => $1::double precision)
+     RETURNING run_id`,
+    [staleSeconds, `no heartbeat for ${staleSeconds}s`],
+  )
+  return rows.map((row) => row.run_id)
+}
+
+// Cancelling is Running with this column set. The run stops itself at its next turn
+// boundary, so nothing here changes status.
+export async function requestRunCancellation(runId: number): Promise<void> {
+  await query(
+    `UPDATE agent_run SET cancel_requested_at = now()
+     WHERE run_id = $1 AND status = 'Running' AND cancel_requested_at IS NULL`,
+    [runId],
+  )
+}
+
+// The janitor's side of the question, answered positively: a container is removable only
+// when this database can confirm its run has finished. A run still Running may belong to a
+// live worker, and an id this database has never heard of belongs to another one, which is
+// what a machine running the tests alongside development looks like.
+export async function finishedRunIds(runIds: number[]): Promise<number[]> {
+  if (runIds.length === 0) return []
+  const rows = await query<{ run_id: number }>(
+    `SELECT run_id FROM agent_run
+     WHERE run_id = ANY($1) AND status NOT IN ('Queued', 'Running')`,
+    [runIds],
   )
   return rows.map((row) => row.run_id)
 }

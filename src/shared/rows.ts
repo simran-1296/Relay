@@ -104,6 +104,9 @@ export interface AgentRunRow {
   cost_estimate: string
   worker_id: string | null
   heartbeat_at: Date | null
+  // Set when a person asks the run to stop. The run keeps status Running until it reaches
+  // a turn boundary and stops itself, which is the Cancelling the interface shows.
+  cancel_requested_at: Date | null
   // Null until the workspace is cloned, which is after the row is created.
   base_sha: string | null
 }

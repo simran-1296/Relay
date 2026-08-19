@@ -266,7 +266,10 @@ async function main() {
       15000,
       1100,
       'worker-1',
-      minutesAgo(0), // TODO: frozen at seed time, once the janitor exists this goes stale and gets reaped as worker_lost
+      // Alive at seed time. A database left running longer than the reaper's threshold
+      // will find this stale and terminate it as worker_lost, which is correct: a Running
+      // row with an old heartbeat is a state the system can no longer produce.
+      minutesAgo(0),
     ],
   )
   await query(

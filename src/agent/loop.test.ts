@@ -60,6 +60,26 @@ function run(client: ScriptedModelClient, dir: string, caps = {}) {
   })
 }
 
+test('a cancellation stops the run at the next turn boundary, not mid-call', async () => {
+  const client = new ScriptedModelClient([
+    reply('tool_use', {
+      toolCalls: [{ id: 't1', name: 'list_files', input: {} }],
+    }),
+    reply('end_turn', { text: 'DONE: finished' }),
+  ])
+
+  let asked = 0
+  const result = await run(client, await workspace(), {
+    atTurnBoundary: async () => ({ cancelled: ++asked > 1 }),
+  })
+
+  assert.equal(result.outcome, 'Cancelled')
+  // Cancelled is not a failure, so it carries no reason and the CHECK constraint agrees.
+  assert.equal(result.failureReason, null)
+  // One turn ran and the script still holds a reply, so the loop stopped rather than ended.
+  assert.equal(result.turns, 1)
+})
+
 test('there are exactly four tools and no way to run a command', () => {
   assert.deepEqual(TOOLS.map((entry) => entry.name).sort(), [
     'list_files',

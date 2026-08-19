@@ -81,6 +81,16 @@ export async function executeRun(runId: number): Promise<void> {
   const event = (type: 'status_change' | 'error', payload: unknown) =>
     appendRunEvent({ runId, eventType: type, payload })
 
+  // One statement, because being alive and being asked to stop are both facts about this
+  // instant and the reaper reads the first of them.
+  const beat = async () => {
+    const [row] = await query<{ cancel_requested_at: Date | null }>(
+      'UPDATE agent_run SET heartbeat_at = now() WHERE run_id = $1 RETURNING cancel_requested_at',
+      [runId],
+    )
+    return { cancelled: row?.cancel_requested_at != null }
+  }
+
   let sandbox: Sandbox | null = null
   try {
     // Already Running: claiming the row is what set it, and doing it here as well would
@@ -123,6 +133,7 @@ export async function executeRun(runId: number): Promise<void> {
       systemPerRun: prompt.perRun,
       task: `${ticketKey}: ${ctx.title}\n\n${ctx.description ?? ''}`.trim(),
       runTool: sandbox.runTool,
+      atTurnBoundary: beat,
       maxTurns: ctx.max_turns,
       tokenBudget: ctx.token_budget,
       onEvent: async (e) => {
@@ -130,14 +141,27 @@ export async function executeRun(runId: number): Promise<void> {
       },
     })
 
-    const committed = await commitAll(
-      sandbox.git,
-      commitSubject(result.finalText, ticketKey),
-      {
-        name: ctx.agent_name,
-        email: `${ctx.agent_name.toLowerCase()}@relay.local`,
-      },
-    )
+    // The last turn is the longest gap with nothing recorded, and the push and the pull
+    // request follow it, so the run says it is alive once more before that tail begins.
+    await beat()
+
+    // A cancelled run stops where it stopped: nothing is committed and no pull request
+    // opens, because a person asked it to stop and a pull request arriving afterwards
+    // would be a surprise.
+    // TODO: the files it wrote go with the container. pushing the branch without opening
+    // a pull request would keep them, but nothing would show it until the run screens
+    const cancelled = result.outcome === 'Cancelled'
+
+    const committed = cancelled
+      ? false
+      : await commitAll(
+          sandbox.git,
+          commitSubject(result.finalText, ticketKey),
+          {
+            name: ctx.agent_name,
+            email: `${ctx.agent_name.toLowerCase()}@relay.local`,
+          },
+        )
 
     // The loop only knows the model stopped talking. Whether the ticket was done is
     // something only the agent can say, and a run that wrote nothing did not do it
@@ -155,6 +179,11 @@ export async function executeRun(runId: number): Promise<void> {
 
     const outcome =
       result.outcome === 'Succeeded' && agentReason ? 'Failed' : result.outcome
+
+    // A reason belongs only on a Failed row, which the CHECK constraint also says. Without
+    // this a cancelled run would carry no_completion_marker and be refused by the database.
+    const failureReason =
+      outcome === 'Failed' ? (result.failureReason ?? agentReason) : null
 
     let pullRequest = null
     if (committed) {
@@ -175,15 +204,15 @@ export async function executeRun(runId: number): Promise<void> {
            input_tokens = $5, output_tokens = $6,
            cache_read_input_tokens = $7, cache_creation_input_tokens = $8,
            pr_number = $9, pr_url = $10, pr_state = $11
-       WHERE run_id = $1`,
+       WHERE run_id = $1 AND status = 'Running'`,
       [
         runId,
         outcome,
         // A guardrail reason from the loop wins: budget_exceeded describes why the run
         // stopped, and what the agent then said about it is the softer fact.
-        result.failureReason ?? agentReason,
+        failureReason,
         result.detail ??
-          (agentReason
+          (failureReason
             ? `${said}, ${committed ? 'files changed' : 'no files changed'}`
             : null),
         result.usage.input_tokens,
@@ -203,7 +232,9 @@ export async function executeRun(runId: number): Promise<void> {
       authorId: ctx.agent_id,
       body: pullRequest
         ? `${result.finalText}\n\nPull request: ${pullRequest.url}`
-        : `${result.finalText}\n\nNo files changed, so no pull request was opened.`,
+        : cancelled
+          ? `${result.finalText}\n\nCancelled before it finished, so no pull request was opened.`
+          : `${result.finalText}\n\nNo files changed, so no pull request was opened.`,
     })
   } catch (err) {
     // A run that threw is Failed with a reason, never left Running. Nothing retries it.

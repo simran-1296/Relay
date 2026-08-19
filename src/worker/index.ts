@@ -5,7 +5,11 @@ import { hostname } from 'node:os'
 
 import { pool } from '#/db/pool.ts'
 import { executeRun } from '#/domain/execute.ts'
-import { claimQueuedRun, runningRunIds } from '#/domain/run.ts'
+import {
+  claimQueuedRun,
+  finishedRunIds,
+  reapStalledRuns,
+} from '#/domain/run.ts'
 import { destroySandbox, labelledRunIds } from '#/sandbox/container.ts'
 
 if (!process.env.DATABASE_URL) {
@@ -14,6 +18,14 @@ if (!process.env.DATABASE_URL) {
 
 const IDLE_MS = 2000
 const workerId = `${hostname()}-${process.pid}`
+
+// The heartbeat lands at turn boundaries, so this has to clear the longest gap between
+// two of them. The longest yet recorded is 7.04s, and a run's opening, before any turn
+// exists, is now about 5s. Sixty is roughly eight times the worst observed silence.
+// The two mistakes are not equal: too long only delays a stuck ticket, while too short
+// terminates a healthy run, destroys the container under it and writes a worker_lost that
+// the evaluation would read as a real failure.
+const STALE_AFTER_SECONDS = 60
 
 // Finishes the run in hand before exiting. Killing a worker mid-run leaves the row
 // Running with nothing to recover it, which is what the reaper is for.
@@ -25,19 +37,28 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 // A killed worker runs no cleanup, so its container is still here. Only runs that have
-// reached a terminal state are reaped, because a Running one may belong to a live worker.
-// TODO: nothing moves a crashed worker's run out of Running yet, so its container
-// survives every boot until the heartbeat reaper exists
-const running = new Set(await runningRunIds())
-for (const runId of await labelledRunIds()) {
-  if (running.has(runId)) continue
-  await destroySandbox(runId)
-  console.log(`reaped sandbox for run ${runId}`)
+// reached a terminal state are removed, because a Running one may belong to a live worker.
+// This is the single owner of container removal: the reaper below only moves rows, so no
+// container has two things entitled to delete it.
+async function removeFinishedContainers() {
+  for (const runId of await finishedRunIds(await labelledRunIds())) {
+    await destroySandbox(runId)
+    console.log(`removed sandbox for run ${runId}`)
+  }
 }
 
+await removeFinishedContainers()
 console.log(`worker ${workerId} polling`)
 
 while (!shutdown.signal.aborted) {
+  // Only ever between runs: a worker executing one is inside executeRun and not here, so a
+  // busy worker never reaps and an idle one reaps for it.
+  const lost = await reapStalledRuns(STALE_AFTER_SECONDS)
+  if (lost.length > 0) {
+    console.log(`worker_lost: ${lost.join(', ')}`)
+    await removeFinishedContainers()
+  }
+
   const run = await claimQueuedRun(workerId)
   if (!run) {
     await sleep(IDLE_MS)

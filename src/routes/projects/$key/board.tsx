@@ -22,6 +22,15 @@ const COLUMNS: TicketStatus[] = [
   'Cancelled',
 ]
 
+const COLUMN_COLOURS: Record<TicketStatus, string> = {
+  Backlog: 'bg-red-100',
+  Todo: 'bg-yellow-100',
+  'In Progress': 'bg-blue-100',
+  'In Review': 'bg-blue-100',
+  Done: 'bg-yellow-100',
+  Cancelled: 'bg-red-100',
+}
+
 const POLL_MS = 5000
 
 export const Route = createFileRoute('/projects/$key/board')({
@@ -103,7 +112,9 @@ function Column({
   tickets: TicketWithAssignee[]
 }) {
   return (
-    <section className="w-56 shrink-0">
+    <section
+      className={`w-56 shrink-0 rounded p-2 ${COLUMN_COLOURS[status]}`}
+    >
       <h2 className="mb-3 text-xs font-semibold tracking-wide text-neutral-500 uppercase">
         {status}
       </h2>

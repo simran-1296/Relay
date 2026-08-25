@@ -4,9 +4,10 @@
 import { AnthropicClient } from '#/agent/anthropic.ts'
 import { runAgent } from '#/agent/loop.ts'
 import { buildSystemPrompt, ending } from '#/agent/preamble.ts'
+import { costOf, ratesFor } from '#/agent/pricing.ts'
 import { query, queryOne } from '#/db/pool.ts'
 import { addComment } from '#/domain/comment.ts'
-import { appendRunEvent } from '#/domain/run.ts'
+import { appendRunEvent, runBillingUsage } from '#/domain/run.ts'
 import {
   branchName,
   cloneRepo,
@@ -101,6 +102,10 @@ export async function executeRun(runId: number): Promise<void> {
       authorId: ctx.agent_id,
       body: `Starting run ${runId} on ${ctx.github_owner}/${ctx.github_repo}.`,
     })
+
+    // Before anything is spent. A model with no published rate would otherwise finish its
+    // run and then be unable to say what it cost.
+    const rates = ratesFor(ctx.model_name)
 
     // Started inside the try, so a machine with no Docker daemon fails the run with a
     // reason on the row instead of leaving it Running for the reaper to find.
@@ -198,12 +203,16 @@ export async function executeRun(runId: number): Promise<void> {
       })
     }
 
+    // Summed from the turn events rather than from result.usage, which holds the largest
+    // single prompt because that is what the budget weighs.
+    const billed = await runBillingUsage(runId)
+
     await query(
       `UPDATE agent_run
        SET status = $2, failure_reason = $3, error_summary = $4, finished_at = now(),
            input_tokens = $5, output_tokens = $6,
            cache_read_input_tokens = $7, cache_creation_input_tokens = $8,
-           pr_number = $9, pr_url = $10, pr_state = $11
+           pr_number = $9, pr_url = $10, pr_state = $11, cost_estimate = $12
        WHERE run_id = $1 AND status = 'Running'`,
       [
         runId,
@@ -222,6 +231,7 @@ export async function executeRun(runId: number): Promise<void> {
         pullRequest?.number ?? null,
         pullRequest?.url ?? null,
         pullRequest ? 'Open' : null,
+        costOf(rates, billed),
       ],
     )
     await event('status_change', { to: outcome, said, committed })

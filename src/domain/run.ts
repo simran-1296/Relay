@@ -4,6 +4,7 @@
 import type { PoolClient } from 'pg'
 import { pool, query } from '#/db/pool.ts'
 import { RunAlreadyActive } from '#/domain/errors.ts'
+import type { BillingUsage } from '#/agent/pricing.ts'
 import type { AgentRunRow, RunEventRow } from '#/shared/rows.ts'
 import type { EventType } from '#/shared/values.ts'
 
@@ -70,9 +71,8 @@ export async function appendRunEvent(
   try {
     await client.query('BEGIN')
     // The run row is locked before seq is read, the same way ticket numbering locks the
-    // project row. Two appends racing would otherwise read the same maximum.
-    // TODO: (run_id, seq) is indexed but not unique, so this lock is the only thing
-    // keeping seq monotonic. a unique index would make a duplicate impossible instead
+    // project row. Two appends racing would otherwise read the same maximum, and the
+    // unique index on (run_id, seq) refuses the loser rather than letting it through.
     const { rows: runs } = await client.query<{ run_id: number }>(
       'SELECT run_id FROM agent_run WHERE run_id = $1 FOR UPDATE',
       [input.runId],
@@ -191,6 +191,32 @@ export async function getRunProgress(
     [runId],
   )
   return progress ?? null
+}
+
+// The bill, which is every turn added up, as against the figure on the run row, which is
+// the size of the largest single prompt. The log is the only place the cumulative one
+// survives, and it is append-only, so this stays recoverable for runs already finished.
+export async function runBillingUsage(runId: number): Promise<BillingUsage> {
+  const [totals] = await query<BillingUsage>(
+    `SELECT
+       coalesce(sum((payload->'usage'->>'input_tokens')::int), 0) AS input_tokens,
+       coalesce(sum((payload->'usage'->>'output_tokens')::int), 0) AS output_tokens,
+       coalesce(sum((payload->'usage'->>'cache_read_input_tokens')::int), 0)
+         AS cache_read_input_tokens,
+       coalesce(sum((payload->'usage'->>'cache_creation_input_tokens')::int), 0)
+         AS cache_creation_input_tokens
+     FROM run_event
+     WHERE run_id = $1 AND event_type = 'turn'`,
+    [runId],
+  )
+  return (
+    totals ?? {
+      input_tokens: 0,
+      output_tokens: 0,
+      cache_read_input_tokens: 0,
+      cache_creation_input_tokens: 0,
+    }
+  )
 }
 
 // CN6, both halves. A run whose worker stopped saying it was alive ends as Failed with a

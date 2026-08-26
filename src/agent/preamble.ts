@@ -33,6 +33,10 @@ something, nothing answers and the run ends with the ticket unfinished.
   src/routes/     TanStack Start file routes and server functions.
   src/shared/     Types, value sets and row shapes, used by server and web.
   migrations/     Hand-written SQL. Do not add files here.
+  docs/framework/ Short notes on the web framework this project uses, written
+                  for this codebase. Read them before touching anything under
+                  src/routes/ or src/server/. They are the only framework
+                  reference you have: you have no network.
 
 Tests sit beside the code they cover, as name.test.ts for server code and
 name.test.tsx for components. There is no separate test directory.

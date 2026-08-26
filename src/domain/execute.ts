@@ -7,7 +7,11 @@ import { buildSystemPrompt, ending } from '#/agent/preamble.ts'
 import { costOf, ratesFor } from '#/agent/pricing.ts'
 import { query, queryOne } from '#/db/pool.ts'
 import { addComment } from '#/domain/comment.ts'
-import { appendRunEvent, runBillingUsage } from '#/domain/run.ts'
+import {
+  appendRunEvent,
+  reviewTargetFor,
+  runBillingUsage,
+} from '#/domain/run.ts'
 import {
   branchName,
   cloneRepo,
@@ -15,15 +19,21 @@ import {
   createBranch,
   pushBranch,
 } from '#/github/git.ts'
-import { openPullRequest } from '#/github/pull-request.ts'
+import {
+  fetchPullRequestDiff,
+  openPullRequest,
+  postPullRequestComment,
+} from '#/github/pull-request.ts'
 import { SandboxError, startSandbox } from '#/sandbox/container.ts'
 import type { Sandbox } from '#/sandbox/container.ts'
 import { requiredEnv } from '#/shared/env.ts'
+import type { RunTrigger } from '#/shared/values.ts'
 
 interface RunContext {
   run_id: number
   ticket_id: number
   agent_id: number
+  trigger: RunTrigger
   agent_name: string
   model_name: string
   system_prompt: string
@@ -43,7 +53,7 @@ interface RunContext {
 // run that is missing its repository should fail before it clones anything.
 async function context(runId: number): Promise<RunContext> {
   return queryOne<RunContext>(
-    `SELECT r.run_id, r.ticket_id, r.agent_id,
+    `SELECT r.run_id, r.ticket_id, r.agent_id, r."trigger",
             u.display_name AS agent_name,
             p.model_name, p.system_prompt, p.max_turns, p.token_budget,
             pr.key AS project_key, pr.github_owner, pr.github_repo,
@@ -107,13 +117,30 @@ export async function executeRun(runId: number): Promise<void> {
     // run and then be unable to say what it cost.
     const rates = ratesFor(ctx.model_name)
 
+    // A review run reads one diff and changes nothing. It is the same pipeline: same
+    // claim, same sandbox, same guardrails, same event log. What differs is what it is
+    // given, and that it commits nothing at the end.
+    const review = ctx.trigger === 'review'
+    const reviewed = review ? await reviewTargetFor(ctx.ticket_id) : null
+    if (review && !reviewed?.pr_number) {
+      throw new Error(`ticket ${ctx.ticket_id} has no pull request to review`)
+    }
+    const diff =
+      reviewed?.pr_number == null
+        ? ''
+        : await fetchPullRequestDiff(target, reviewed.pr_number)
+
     // Started inside the try, so a machine with no Docker daemon fails the run with a
     // reason on the row instead of leaving it Running for the reaper to find.
     sandbox = await startSandbox(runId, target)
 
-    const baseSha = await cloneRepo(sandbox, target)
-    const branch = branchName(ctx.project_key, ctx.ticket_number, ctx.title)
-    await createBranch(sandbox.git, branch)
+    // The reviewer clones the branch under review, so what its tools read is what the
+    // diff proposes. A writer clones the default branch and cuts a new one.
+    const branch =
+      reviewed?.branch_name ??
+      branchName(ctx.project_key, ctx.ticket_number, ctx.title)
+    const baseSha = await cloneRepo(sandbox, target, branch)
+    if (!review) await createBranch(sandbox.git, branch)
 
     // From here until the push the container holds no network at all, so every moment at
     // which the agent acts is a moment nothing is reachable from inside it.
@@ -129,14 +156,18 @@ export async function executeRun(runId: number): Promise<void> {
       agentSystemPrompt: ctx.system_prompt,
       repo: `${ctx.github_owner}/${ctx.github_repo}`,
       branch,
+      kind: review ? 'review' : 'write',
     })
+
+    const ticketText =
+      `${ticketKey}: ${ctx.title}\n\n${ctx.description ?? ''}`.trim()
 
     const result = await runAgent({
       client: new AnthropicClient(requiredEnv('ANTHROPIC_API_KEY')),
       model: ctx.model_name,
       systemPrompt: prompt.stable,
       systemPerRun: prompt.perRun,
-      task: `${ticketKey}: ${ctx.title}\n\n${ctx.description ?? ''}`.trim(),
+      task: review ? `${ticketText}\n\n## The diff\n\n${diff}` : ticketText,
       runTool: sandbox.runTool,
       atTurnBoundary: beat,
       maxTurns: ctx.max_turns,
@@ -157,16 +188,17 @@ export async function executeRun(runId: number): Promise<void> {
     // a pull request would keep them, but nothing would show it until the run screens
     const cancelled = result.outcome === 'Cancelled'
 
-    const committed = cancelled
-      ? false
-      : await commitAll(
-          sandbox.git,
-          commitSubject(result.finalText, ticketKey),
-          {
-            name: ctx.agent_name,
-            email: `${ctx.agent_name.toLowerCase()}@relay.local`,
-          },
-        )
+    const committed =
+      cancelled || review
+        ? false
+        : await commitAll(
+            sandbox.git,
+            commitSubject(result.finalText, ticketKey),
+            {
+              name: ctx.agent_name,
+              email: `${ctx.agent_name.toLowerCase()}@relay.local`,
+            },
+          )
 
     // The loop only knows the model stopped talking. Whether the ticket was done is
     // something only the agent can say, and a run that wrote nothing did not do it
@@ -178,7 +210,7 @@ export async function executeRun(runId: number): Promise<void> {
         ? 'agent_blocked'
         : said === 'unmarked'
           ? 'no_completion_marker'
-          : !committed
+          : !committed && !review
             ? 'agent_blocked'
             : null
 
@@ -236,15 +268,32 @@ export async function executeRun(runId: number): Promise<void> {
     )
     await event('status_change', { to: outcome, said, committed })
 
+    // The review goes where the work is, not only where the run is. Nothing acts on it:
+    // the writer never sees it, no state moves, and the human decides what it is worth.
+    const reviewUrl =
+      review && outcome === 'Succeeded' && reviewed?.pr_number
+        ? await postPullRequestComment(
+            target,
+            reviewed.pr_number,
+            `${result.finalText}\n\nReviewed by ${ctx.agent_name} on run ${runId}.`,
+          )
+        : null
+
+    const tail = pullRequest
+      ? `Pull request: ${pullRequest.url}`
+      : reviewUrl
+        ? `Review posted: ${reviewUrl}`
+        : cancelled
+          ? 'Cancelled before it finished, so no pull request was opened.'
+          : review
+            ? 'The review was not posted.'
+            : 'No files changed, so no pull request was opened.'
+
     // The event log is the dataset; this is the half a person reads on the ticket.
     await addComment({
       ticketId: ctx.ticket_id,
       authorId: ctx.agent_id,
-      body: pullRequest
-        ? `${result.finalText}\n\nPull request: ${pullRequest.url}`
-        : cancelled
-          ? `${result.finalText}\n\nCancelled before it finished, so no pull request was opened.`
-          : `${result.finalText}\n\nNo files changed, so no pull request was opened.`,
+      body: `${result.finalText}\n\n${tail}`,
     })
   } catch (err) {
     // A run that threw is Failed with a reason, never left Running. Nothing retries it.

@@ -6,7 +6,7 @@ import { pool, query } from '#/db/pool.ts'
 import { RunAlreadyActive } from '#/domain/errors.ts'
 import type { BillingUsage } from '#/agent/pricing.ts'
 import type { AgentRunRow, RunEventRow } from '#/shared/rows.ts'
-import type { EventType } from '#/shared/values.ts'
+import type { EventType, RunTrigger } from '#/shared/values.ts'
 
 // Takes a client rather than opening its own connection, because the run and the
 // assignee write have to land together or a ticket ends up pointing at an agent with
@@ -15,6 +15,9 @@ export async function createRunForAssignment(
   client: PoolClient,
   ticketId: number,
   agentId: number,
+  // A review run comes through here rather than through a creator of its own, so the CN5
+  // guard and the partial unique index cannot be reached around.
+  trigger: RunTrigger = 'assignment',
 ): Promise<AgentRunRow> {
   // Read first so an ordinary second assignment gets a reason rather than a constraint
   // violation. Two racing assignments can both pass this; the partial unique index is
@@ -33,9 +36,9 @@ export async function createRunForAssignment(
   try {
     const { rows } = await client.query<AgentRunRow>(
       `INSERT INTO agent_run (ticket_id, agent_id, status, "trigger")
-       VALUES ($1, $2, 'Queued', 'assignment')
+       VALUES ($1, $2, 'Queued', $3)
        RETURNING *`,
-      [ticketId, agentId],
+      [ticketId, agentId, trigger],
     )
     const run = rows[0]
     if (!run)
@@ -217,6 +220,22 @@ export async function runBillingUsage(runId: number): Promise<BillingUsage> {
       cache_creation_input_tokens: 0,
     }
   )
+}
+
+// What a review run reviews: the most recent run on this ticket that opened a pull
+// request. Excludes review runs, so a second reviewer reviews the writer rather than the
+// first review. No column records the pairing because the ticket already does.
+export async function reviewTargetFor(
+  ticketId: number,
+): Promise<AgentRunRow | null> {
+  const [run] = await query<AgentRunRow>(
+    `SELECT * FROM agent_run
+     WHERE ticket_id = $1 AND pr_number IS NOT NULL AND "trigger" <> 'review'
+     ORDER BY finished_at DESC NULLS LAST, run_id DESC
+     LIMIT 1`,
+    [ticketId],
+  )
+  return run ?? null
 }
 
 // CN6, both halves. A run whose worker stopped saying it was alive ends as Failed with a

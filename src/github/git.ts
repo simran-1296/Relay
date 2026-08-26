@@ -62,17 +62,12 @@ export async function assertTokenAbsent(
 export async function cloneRepo(
   workspace: Workspace,
   target: RepoTarget,
+  // A review run clones the branch it is reviewing, so the files on disk are the ones the
+  // diff proposes rather than the ones it replaces.
+  branch: string = target.defaultBranch,
 ): Promise<string> {
   const url = `https://github.com/${target.owner}/${target.repo}.git`
-  await workspace.git([
-    'clone',
-    '--depth',
-    '1',
-    '--branch',
-    target.defaultBranch,
-    url,
-    '.',
-  ])
+  await workspace.git(['clone', '--depth', '1', '--branch', branch, url, '.'])
   await assertTokenAbsent(workspace.readGitConfig, target.token)
   return workspace.git(['rev-parse', 'HEAD'])
 }

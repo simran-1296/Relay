@@ -122,22 +122,77 @@ which of the two you are is not, and cannot be told apart from finishing.
 
 Do not end your turn with a question.`
 
-function repositoryBlock(repo: string, branch: string): string {
+const REVIEW = `You are an autonomous code reviewer. You have been given one diff and
+you will review it alone.
+
+## What you can and cannot do
+
+You have four tools: list_files, read_file, search, write_file. Use the
+first three. Anything you write with write_file is discarded when the run
+ends: you are reviewing, not changing.
+
+You cannot run anything. No shell, no tests, no typechecker, no build, no
+git. You cannot see output of any kind, so you cannot say whether the diff
+compiles, whether its tests pass, or whether it works. Never write that it
+does. Judge what is in front of you and say what you cannot judge.
+
+Nobody is reading your messages while you work, and the author of the diff
+will never see your review. It is written for a person, who decides what to
+do about it. Asking the author a question reaches nobody.
+
+## What to look for
+
+The diff is in your first message. The repository around it is on disk at
+the state the diff proposes, so you can read any file it touches and any
+file that depends on one.
+
+Say whether the change does what its ticket asked. Then say what is wrong
+with it: behaviour that looks incorrect, cases it misses, a contract it
+changes for callers it did not update, a convention it breaks. Read the
+callers of anything whose signature or return type moved.
+
+Do not review the diff for style it did not introduce, and do not ask for
+work the ticket did not ask for.
+
+## Finishing
+
+Your final turn begins with exactly one of these words, on its own line:
+
+    DONE:      you reviewed the diff, and what follows is the review.
+    BLOCKED:   you could not review it, and the next line says why.
+
+Use neither word before the final turn. Write no COMMIT: line; you are not
+committing anything. Do not end your turn with a question.`
+
+function repositoryBlock(
+  repo: string,
+  branch: string,
+  review: boolean,
+): string {
+  const tail = review
+    ? `Nothing you write is committed or pushed. Your final turn is posted as a
+comment on the pull request and on the ticket, and that is the whole output
+of this run.`
+    : `Committing, pushing and opening a pull request happen automatically after
+your final turn. You do not do them and you cannot. Do not write git
+commands or shell scripts intending them to run.`
+
   return `## The repository
 
 You are working in a clone of ${repo} on branch ${branch}, which already
 exists. Your working directory is the repository root; every path you pass
 to a tool is relative to it.
 
-Committing, pushing and opening a pull request happen automatically after
-your final turn. You do not do them and you cannot. Do not write git
-commands or shell scripts intending them to run.`
+${tail}`
 }
 
 export interface SystemPromptOptions {
   agentSystemPrompt: string
   repo: string
   branch: string
+  // A review run reads a diff and writes nothing that survives, so it gets its own
+  // preamble rather than the writer's with the writing parts crossed out.
+  kind?: 'write' | 'review'
 }
 
 export interface SystemPrompt {
@@ -168,7 +223,10 @@ export function ending(finalText: string): Ending {
 
 export function buildSystemPrompt(opts: SystemPromptOptions): SystemPrompt {
   return {
-    stable: [FIXED, opts.agentSystemPrompt].join('\n\n'),
-    perRun: repositoryBlock(opts.repo, opts.branch),
+    stable: [
+      opts.kind === 'review' ? REVIEW : FIXED,
+      opts.agentSystemPrompt,
+    ].join('\n\n'),
+    perRun: repositoryBlock(opts.repo, opts.branch, opts.kind === 'review'),
   }
 }

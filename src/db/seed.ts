@@ -252,24 +252,29 @@ async function main() {
     [sonny.user_id, 'Todo', onboardingTicket.ticket_id],
   )
 
+  // No seeded run is left Running. A row saying it is in progress has nothing running it,
+  // so it never heartbeats, and the reaper cannot tell it from a run whose worker died.
+  // The board shows a live run when there is one, which takes about fifteen seconds.
+  // This one is what the reaper actually did to it, and the ticket stays In Progress
+  // because nothing moves a ticket back when its run dies.
   await query(
     `INSERT INTO agent_run
        (ticket_id, agent_id, status, "trigger", branch_name, created_at, started_at,
+        finished_at, failure_reason, error_summary,
         input_tokens, output_tokens, worker_id, heartbeat_at)
-     VALUES ($1, $2, 'Running', 'assignment', $3, $4, $5, $6, $7, $8, $9)`,
+     VALUES ($1, $2, 'Failed', 'assignment', $3, $4, $5, $6, 'worker_lost', $7, $8, $9, $10, $11)`,
     [
       flakyTestTicket.ticket_id,
       hai.user_id,
       'agent/REL-4-investigate-flaky-ticket-number-test',
       minutesAgo(4),
       minutesAgo(3),
+      minutesAgo(2),
+      'no heartbeat for 60s',
       15000,
       1100,
       'worker-1',
-      // Alive at seed time. A database left running longer than the reaper's threshold
-      // will find this stale and terminate it as worker_lost, which is correct: a Running
-      // row with an old heartbeat is a state the system can no longer produce.
-      minutesAgo(0),
+      minutesAgo(3),
     ],
   )
   await query(

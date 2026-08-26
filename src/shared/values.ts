@@ -13,7 +13,7 @@ export type MembershipRole = 'lead' | 'member'
 export type RunStatus =
   'Queued' | 'Running' | 'Succeeded' | 'Failed' | 'Cancelled'
 
-export type RunTrigger = 'assignment' | 'mention'
+export type RunTrigger = 'assignment' | 'mention' | 'review'
 
 export type PrState = 'Open' | 'Merged' | 'Closed'
 

@@ -110,6 +110,54 @@ export async function listProjectMembers(
   )
 }
 
+// The roster's row. listProjectMembers answers a different question and excludes inactive
+// agents, because the picker cannot offer one, and this includes them, since the roster is the
+// only screen where an agent that exists and cannot be assigned is visible.
+export interface ProjectAgent {
+  user_id: number
+  display_name: string
+  model_name: string
+  is_active: boolean
+  token_budget: number
+  // Any run this agent holds anywhere in the project, which is not the per-ticket rule.
+  // An agent busy on one ticket is still a valid choice for another.
+  active_run_id: number | null
+  last_run_id: number | null
+  last_ticket_number: number | null
+  last_run_at: Date | null
+}
+
+export async function listAgentsForProject(
+  projectId: number,
+): Promise<ProjectAgent[]> {
+  return query<ProjectAgent>(
+    `SELECT u.user_id, u.display_name, p.model_name, p.is_active, p.token_budget,
+            (SELECT r.run_id FROM agent_run r
+             JOIN ticket t ON t.ticket_id = r.ticket_id
+             WHERE r.agent_id = u.user_id AND t.project_id = $1
+               AND r.status IN ('Queued', 'Running')
+             LIMIT 1) AS active_run_id,
+            last.run_id AS last_run_id,
+            last.number AS last_ticket_number,
+            last.at AS last_run_at
+     FROM project_membership m
+     JOIN "user" u ON u.user_id = m.user_id
+     JOIN agent_profile p ON p.user_id = u.user_id
+     LEFT JOIN LATERAL (
+       SELECT r.run_id, t.number,
+              coalesce(r.finished_at, r.started_at, r.created_at) AS at
+       FROM agent_run r
+       JOIN ticket t ON t.ticket_id = r.ticket_id
+       WHERE r.agent_id = u.user_id AND t.project_id = $1
+       ORDER BY r.created_at DESC
+       LIMIT 1
+     ) last ON true
+     WHERE m.project_id = $1
+     ORDER BY u.display_name`,
+    [projectId],
+  )
+}
+
 export interface ProjectForUser extends ProjectRow {
   role: MembershipRole
 }

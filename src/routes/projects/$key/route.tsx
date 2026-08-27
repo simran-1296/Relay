@@ -33,6 +33,13 @@ function ProjectLayout() {
             Board
           </Link>
           <Link
+            to="/projects/$key/agents"
+            params={{ key: project.key }}
+            activeProps={{ className: 'underline' }}
+          >
+            Agents
+          </Link>
+          <Link
             to="/projects/$key/settings"
             params={{ key: project.key }}
             activeProps={{ className: 'underline' }}

@@ -17,6 +17,7 @@ import { Route as ProjectsIndexRouteImport } from './routes/projects/index'
 import { Route as ProjectsKeyRouteRouteImport } from './routes/projects/$key/route'
 import { Route as ProjectsKeySettingsRouteImport } from './routes/projects/$key/settings'
 import { Route as ProjectsKeyBoardRouteImport } from './routes/projects/$key/board'
+import { Route as ProjectsKeyAgentsRouteImport } from './routes/projects/$key/agents'
 import { Route as ProjectsKeyTicketsNumberRouteImport } from './routes/projects/$key/tickets/$number'
 import { Route as ProjectsKeyRunsRunIdRouteImport } from './routes/projects/$key/runs/$runId'
 
@@ -60,6 +61,11 @@ const ProjectsKeyBoardRoute = ProjectsKeyBoardRouteImport.update({
   path: '/board',
   getParentRoute: () => ProjectsKeyRouteRoute,
 } as any)
+const ProjectsKeyAgentsRoute = ProjectsKeyAgentsRouteImport.update({
+  id: '/agents',
+  path: '/agents',
+  getParentRoute: () => ProjectsKeyRouteRoute,
+} as any)
 const ProjectsKeyTicketsNumberRoute =
   ProjectsKeyTicketsNumberRouteImport.update({
     id: '/tickets/$number',
@@ -79,6 +85,7 @@ export interface FileRoutesByFullPath {
   '/register': typeof RegisterRoute
   '/projects/$key': typeof ProjectsKeyRouteRouteWithChildren
   '/projects/': typeof ProjectsIndexRoute
+  '/projects/$key/agents': typeof ProjectsKeyAgentsRoute
   '/projects/$key/board': typeof ProjectsKeyBoardRoute
   '/projects/$key/settings': typeof ProjectsKeySettingsRoute
   '/projects/$key/runs/$runId': typeof ProjectsKeyRunsRunIdRoute
@@ -90,6 +97,7 @@ export interface FileRoutesByTo {
   '/register': typeof RegisterRoute
   '/projects/$key': typeof ProjectsKeyRouteRouteWithChildren
   '/projects': typeof ProjectsIndexRoute
+  '/projects/$key/agents': typeof ProjectsKeyAgentsRoute
   '/projects/$key/board': typeof ProjectsKeyBoardRoute
   '/projects/$key/settings': typeof ProjectsKeySettingsRoute
   '/projects/$key/runs/$runId': typeof ProjectsKeyRunsRunIdRoute
@@ -103,6 +111,7 @@ export interface FileRoutesById {
   '/register': typeof RegisterRoute
   '/projects/$key': typeof ProjectsKeyRouteRouteWithChildren
   '/projects/': typeof ProjectsIndexRoute
+  '/projects/$key/agents': typeof ProjectsKeyAgentsRoute
   '/projects/$key/board': typeof ProjectsKeyBoardRoute
   '/projects/$key/settings': typeof ProjectsKeySettingsRoute
   '/projects/$key/runs/$runId': typeof ProjectsKeyRunsRunIdRoute
@@ -117,6 +126,7 @@ export interface FileRouteTypes {
     | '/register'
     | '/projects/$key'
     | '/projects/'
+    | '/projects/$key/agents'
     | '/projects/$key/board'
     | '/projects/$key/settings'
     | '/projects/$key/runs/$runId'
@@ -128,6 +138,7 @@ export interface FileRouteTypes {
     | '/register'
     | '/projects/$key'
     | '/projects'
+    | '/projects/$key/agents'
     | '/projects/$key/board'
     | '/projects/$key/settings'
     | '/projects/$key/runs/$runId'
@@ -140,6 +151,7 @@ export interface FileRouteTypes {
     | '/register'
     | '/projects/$key'
     | '/projects/'
+    | '/projects/$key/agents'
     | '/projects/$key/board'
     | '/projects/$key/settings'
     | '/projects/$key/runs/$runId'
@@ -211,6 +223,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProjectsKeyBoardRouteImport
       parentRoute: typeof ProjectsKeyRouteRoute
     }
+    '/projects/$key/agents': {
+      id: '/projects/$key/agents'
+      path: '/agents'
+      fullPath: '/projects/$key/agents'
+      preLoaderRoute: typeof ProjectsKeyAgentsRouteImport
+      parentRoute: typeof ProjectsKeyRouteRoute
+    }
     '/projects/$key/tickets/$number': {
       id: '/projects/$key/tickets/$number'
       path: '/tickets/$number'
@@ -229,6 +248,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface ProjectsKeyRouteRouteChildren {
+  ProjectsKeyAgentsRoute: typeof ProjectsKeyAgentsRoute
   ProjectsKeyBoardRoute: typeof ProjectsKeyBoardRoute
   ProjectsKeySettingsRoute: typeof ProjectsKeySettingsRoute
   ProjectsKeyRunsRunIdRoute: typeof ProjectsKeyRunsRunIdRoute
@@ -236,6 +256,7 @@ interface ProjectsKeyRouteRouteChildren {
 }
 
 const ProjectsKeyRouteRouteChildren: ProjectsKeyRouteRouteChildren = {
+  ProjectsKeyAgentsRoute: ProjectsKeyAgentsRoute,
   ProjectsKeyBoardRoute: ProjectsKeyBoardRoute,
   ProjectsKeySettingsRoute: ProjectsKeySettingsRoute,
   ProjectsKeyRunsRunIdRoute: ProjectsKeyRunsRunIdRoute,

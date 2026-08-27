@@ -33,13 +33,15 @@ export default function NewTicket({
   const [title, setTitle] = useState('')
   const [assigneeId, setAssigneeId] = useState<number | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  const [error, setError] = useState<string | null>(null)
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
     setSubmitting(true)
+    setError(null)
 
-    await addTicket({
+    const result = await addTicket({
       data: {
         key: projectKey,
         title,
@@ -51,6 +53,11 @@ export default function NewTicket({
     })
 
     setSubmitting(false)
+    // The form stays open on a rejected title, so the text is still there to edit
+    if (result.error) {
+      setError(result.error)
+      return
+    }
     onCreated()
   }
 
@@ -79,6 +86,7 @@ export default function NewTicket({
               />
             </label>
 
+            {error ? <p className="text-sm text-red-600">{error}</p> : null}
 
             <label className="flex flex-col gap-1 text-sm">
               Description

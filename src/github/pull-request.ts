@@ -1,5 +1,5 @@
-// Pull request creation through the REST API. Creating one twice for the same branch
-// returns the existing pull request rather than failing or opening a duplicate.
+// Pull request creation through the rest api. Creating one twice for the same branch
+// returns the existing pull request, not failing or opening a duplicate.
 
 import { Octokit } from '@octokit/rest'
 import type { RepoTarget } from '#/github/git.ts'
@@ -25,7 +25,7 @@ export async function openPullRequest(
   const octokit = new Octokit({ auth: input.target.token })
   const { owner, repo, defaultBranch } = input.target
 
-  // Checked before creating rather than catching the 422, because a 422 also covers a
+  // Checked before creating and not catching the 422, because a 422 also covers a
   // branch with no commits and the two need different handling.
   const existing = await octokit.pulls.list({
     owner,
@@ -66,11 +66,11 @@ export async function fetchPullRequestDiff(
     pull_number: number,
     mediaType: { format: 'diff' },
   })
-  // The diff format comes back as a string, which the typed client does not know.
+  // Comes back as a string, and the typed client does not know that..
   return data as unknown as string
 }
 
-// Posted as an ordinary pull request comment rather than a review, because a review
+// Posted as an ordinary pull request comment instead of a review, because a review
 // carries approve or request-changes and nothing here is entitled to either.
 export async function postPullRequestComment(
   target: RepoTarget,

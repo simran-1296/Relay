@@ -1,4 +1,4 @@
-// Runs the numbered SQL files in migrations/ once each, in filename order.
+// Runs the numbered sql files in migrations/ once each, in filename order.
 
 import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
@@ -40,7 +40,7 @@ for (const file of files) {
   await client.query('BEGIN')
   try {
     await client.query(sql)
-    // The insert is inside the same transaction as the migration itself, so a file that
+    // Insert and migration share one transaction, so a file that
     // fails partway is not recorded as having run.
     await client.query('INSERT INTO schema_migrations (name) VALUES ($1)', [
       file,

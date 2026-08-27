@@ -1,5 +1,7 @@
-// The writer-reviewer arm. A review run is an ordinary run with a different trigger: same
-// claim, same guardrails, same event log, and the same CN5 guard on the way in.
+// Writer-reviewer arm. A review run is an ordinary run with a different trigger.
+//
+// - The new trigger does not get around the guard
+// - Reviewer does mention COMMIT:, in the sentence forbidding it, so assert the instruction
 
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -117,7 +119,7 @@ test('the most recent writer wins when a ticket has been run twice', async (t) =
   assert.equal(target.run_id, second.run_id)
 })
 
-test('a review run is created through the same function, so CN5 still holds', async (t) => {
+test('a review run is created through the same function, so the one-active-run guard still holds', async (t) => {
   const { agent, ticket, finishedRun } = await fixture(t)
   await finishedRun('assignment', 7, 30)
 
@@ -133,7 +135,6 @@ test('a review run is created through the same function, so CN5 still holds', as
     assert.equal(review.trigger, 'review')
     assert.equal(review.status, 'Queued')
 
-    // The guard is not bypassed by the new trigger: the review run is itself active now.
     await assert.rejects(
       () =>
         createRunForAssignment(
@@ -159,8 +160,6 @@ test('the reviewer is not told to write files or to commit', () => {
   const write = buildSystemPrompt({ ...shared, kind: 'write' })
   const review = buildSystemPrompt({ ...shared, kind: 'review' })
 
-  // The reviewer does mention COMMIT:, in the sentence forbidding it, so the assertion
-  // has to be about the instruction rather than about the word appearing.
   assert.match(
     write.stable,
     /The COMMIT: line, which you write only after DONE:/,
@@ -168,11 +167,9 @@ test('the reviewer is not told to write files or to commit', () => {
   assert.match(review.stable, /Write no COMMIT: line/)
   assert.match(review.stable, /reviewing, not changing/)
 
-  // Both keep the finishing contract, so ending() reads either the same way.
   assert.match(review.stable, /DONE:/)
   assert.match(review.stable, /BLOCKED:/)
 
-  // And the reviewer is told its output goes nowhere near a commit.
   assert.match(review.perRun, /Nothing you write is committed or pushed/)
   assert.match(write.perRun, /Committing, pushing and opening a pull request/)
 })

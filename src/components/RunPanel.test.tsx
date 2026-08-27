@@ -1,5 +1,8 @@
-// Eight drawn states, checked by looking. Queued and Cancelling are the two a person sits
-// in, and Cancelling is the one that exists only here: the row still says Running.
+// Eight drawn states. Cancelling exists only here, the row still says Running.
+//
+// - Router mocked, the panel links out
+// - No sixth status
+// - Cancel disabled and relabelled, never removed
 
 import { afterEach, expect, test, vi } from 'vitest'
 import { cleanup, render, screen } from '@testing-library/react'
@@ -7,7 +10,6 @@ import { cleanup, render, screen } from '@testing-library/react'
 import RunPanel from '#/components/RunPanel.tsx'
 import type { AgentRunRow } from '#/shared/rows.ts'
 
-// The panel links to the run page, which needs a router this test has no use for.
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ children }: { children: React.ReactNode }) => <a>{children}</a>,
 }))
@@ -60,7 +62,7 @@ function panel(row: AgentRunRow, turnsUsed = 3, tokensUsed = 4200) {
   )
 }
 
-test('Queued says what it is waiting for rather than showing a spinner', () => {
+test('Queued says what it is waiting for and not showing a spinner', () => {
   panel(run({ status: 'Queued', started_at: null }))
 
   expect(screen.getByText('Waiting for a worker')).toBeTruthy()
@@ -81,12 +83,10 @@ test('Cancelling is drawn from a row that still says Running', () => {
   const row = run({ cancel_requested_at: new Date() })
   panel(row, 4)
 
-  // The claim: no sixth status exists, and the panel is the only place the word appears.
   expect(row.status).toBe('Running')
   expect(screen.getByText('Cancelling')).toBeTruthy()
   expect(screen.getByText('Stopping after turn 4')).toBeTruthy()
 
-  // Disabled and relabelled rather than removed: a vanished button reads as done.
   const button = screen.getByRole('button', { name: 'Cancelling...' })
   expect(button.hasAttribute('disabled')).toBe(true)
 })
@@ -152,7 +152,6 @@ test('max_turns shows the turns against the cap', () => {
 test('Cancelled reports the turn it stopped at and carries no failure reason', () => {
   panel(run({ status: 'Cancelled', finished_at: finished }), 4)
 
-  // The turn count is what makes a partial run comparable to a completed one.
   expect(screen.getByText('Stopped at turn 4 of 20')).toBeTruthy()
   expect(screen.getByText('Ran 2m 31s, 4 turns')).toBeTruthy()
   expect(screen.queryByText('worker_lost')).toBeNull()

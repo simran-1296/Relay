@@ -1,5 +1,5 @@
-// TypeScript mirrors of the CHECK constraints. Both change in the same commit, or the
-// compiler accepts a value Postgres then rejects.
+// TypeScript mirrors of the check constraints. Both change in the same commit, or the
+// compiler accepts a value postgres then rejects.
 
 export type UserType = 'human' | 'agent'
 

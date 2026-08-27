@@ -1,6 +1,10 @@
-// The container, against a real Docker daemon. The equivalence test is the one that
-// matters: a tool call through docker exec has to return the same bytes as the same call
-// on the host, or the instrument changed when it moved inside.
+// The container, real docker daemon. Equivalence is the test that matters, docker exec has
+// to return the same bytes as the host or the instrument changed when it moved.
+//
+// - Nothing cloned here, the token is never used
+// - Run id far above anything the database hands out
+// - Calls in one order both sides, each names what it protects
+// - Offline checked by name resolution
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -21,7 +25,6 @@ import {
 
 const exec = promisify(execFile)
 
-// Nothing is cloned in these tests, so the token is never used for anything.
 const target = {
   owner: 'relay',
   repo: 'test',
@@ -29,8 +32,6 @@ const target = {
   token: 'not-a-real-token',
 }
 
-// Far above anything the database will hand out, so a test never removes a real run's
-// container.
 const LIMITS_RUN = 990001
 const TOOLS_RUN = 990002
 const NETWORK_RUN = 990003
@@ -57,9 +58,6 @@ interface ToolReply {
   isError: boolean
 }
 
-// Run in this order on both sides, so the two workspaces stay in step as the writes land.
-// Each case also names what it is protecting, because two identical mistakes would pass an
-// equality check between them quite happily.
 const CALLS: {
   name: string
   input: unknown
@@ -168,7 +166,6 @@ test('the container reaches nothing while the agent is acting', async (t) => {
   await box.detachNetwork()
   await box.assertOffline()
 
-  // Not just bookkeeping: the name does not resolve from in there.
   await assert.rejects(
     () =>
       exec('docker', [

@@ -1,5 +1,11 @@
-// The queue is the agent_run table and the exclusion is Postgres, so both claims below
-// are about the database rather than about anything visible in the calling code.
+// Queue is agent_run, exclusion is postgres. Both claims are about the database.
+//
+// - Assertions name this run, claims are global and files run in parallel
+// - skip locked makes a second claim return instead of waiting behind the lock
+// - Skipped is not consumed, the row is still there once the lock is gone
+// - Claiming is a state change, the same row cannot be taken twice
+// - An uncommitted assignment is invisible, claiming it could mean running a rolled back one
+// - First two pass with plain for update, only the third holds a lock open by hand
 
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -75,15 +81,12 @@ test('two workers racing for one run produce exactly one claim', async (t) => {
     claimQueuedRun('worker-b'),
   ])
 
-  // Asserted against this run rather than against how many claims came back, because
-  // the claim is deliberately global and node runs test files in parallel: the other
-  // worker may legitimately have taken a run queued by a different file.
   const mine = [first, second].filter((claim) => claim?.run_id === run.run_id)
   assert.equal(mine.length, 1)
   assert.ok(['worker-a', 'worker-b'].includes(mine[0]?.worker_id ?? ''))
 })
 
-test('two workers and two runs take one each rather than both taking one', async (t) => {
+test('two workers and two runs take one each and not both taking one', async (t) => {
   const { queueRun } = await fixture(t)
   await queueRun('First queued')
   await queueRun('Second queued')
@@ -93,17 +96,12 @@ test('two workers and two runs take one each rather than both taking one', async
     claimQueuedRun('worker-b'),
   ])
 
-  // The point of SKIP LOCKED rather than plain FOR UPDATE: the second worker steps over
-  // the locked row and takes the next one instead of waiting behind it.
   assert.ok(first)
   assert.ok(second)
   assert.notEqual(first.run_id, second.run_id)
 })
 
-// The two tests above pass with plain FOR UPDATE as well: issuing both claims together
-// is not contention, because the first UPDATE finishes before the second starts. This
-// one holds a lock open by hand, which is the only way to make a worker meet one.
-test('a locked row is stepped over rather than waited on', async (t) => {
+test('a locked row is stepped over instead of waited on', async (t) => {
   const { queueRun } = await fixture(t)
   const run = await queueRun('Locked by someone else')
 
@@ -115,9 +113,6 @@ test('a locked row is stepped over rather than waited on', async (t) => {
       [run.run_id],
     )
 
-    // SKIP LOCKED is what makes this return rather than block until the ROLLBACK below.
-    // Without it this line waits, the test times out, and a worker in production would
-    // sit idle behind one slow claim instead of finding other work.
     assert.equal(await claimQueuedRun('worker-b'), null)
 
     await holder.query('ROLLBACK')
@@ -125,7 +120,6 @@ test('a locked row is stepped over rather than waited on', async (t) => {
     holder.release()
   }
 
-  // The row was only skipped, not consumed: it is still there once the lock is gone.
   const reclaimed = await claimQueuedRun('worker-b')
   assert.equal(reclaimed?.run_id, run.run_id)
 })
@@ -141,7 +135,6 @@ test('a claimed run is Running and carries the worker that took it', async (t) =
   assert.ok(claimed.started_at)
   assert.ok(claimed.heartbeat_at)
 
-  // Claiming is a state change, not a peek: the same row cannot be taken twice.
   assert.equal(await claimQueuedRun('worker-b'), null)
   const row = await queryOne<AgentRunRow>(
     'SELECT * FROM agent_run WHERE run_id = $1',
@@ -167,8 +160,6 @@ test('a run is invisible to a worker until the assignment commits', async (t) =>
       [ticket.ticket_id, agent.user_id],
     )
 
-    // Uncommitted, so nothing outside this transaction can see it. A worker claiming
-    // here would be executing a run whose assignment might still roll back.
     assert.equal(await claimQueuedRun('worker-a'), null)
     await client.query('COMMIT')
   } finally {

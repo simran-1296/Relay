@@ -1,4 +1,4 @@
-// Reads for the run screens, and the one write a person can make to a live run. A run in
+// Reads for the run screens, and the one write someone can make to a live run. A run in
 // a project you are not a member of is indistinguishable from one that does not exist.
 
 import { createServerFn } from '@tanstack/react-start'
@@ -14,9 +14,8 @@ import {
 import { requireSessionUser } from '#/server/current-user.ts'
 import type { EventType } from '#/shared/values.ts'
 
-// One readable line per event, in log order. The whole payload stays in run_event, which
-// is what the evaluation reads; this is the version a person skims, and it is derived here
-// because a jsonb column arrives as unknown and cannot cross the server boundary.
+// One line per event. Derived here because a jsonb payload arrives as unknown and will not
+// serialize. The whole payload stays in run_event, and that is what the evaluation reads.
 function describe(type: EventType, payload: unknown): string {
   const fields = (payload ?? {}) as Record<string, unknown>
   const short = (value: unknown) => {
@@ -47,7 +46,7 @@ function describe(type: EventType, payload: unknown): string {
 }
 
 // The run's own project comes back from the progress query, so a run id from another
-// project fails here rather than being read and then filtered in the page.
+// project fails here instead of being read and then filtered in the page.
 async function requireRun(key: string, runId: number) {
   const user = await requireSessionUser()
   const project = await getProjectForUser(key, user.user_id)
@@ -85,6 +84,6 @@ export const cancelRun = createServerFn({ method: 'POST' })
   .validator((data: { key: string; runId: number }) => data)
   .handler(async ({ data }) => {
     await requireRun(data.key, data.runId)
-    // The run stops itself at its next turn boundary, so this returns long before it has.
+    // Stops itself at its next turn boundary, so this returns long before it has
     await requestRunCancellation(data.runId)
   })

@@ -1,5 +1,5 @@
 // Ticket creation, updates and listing. A ticket's number is per project and is its
-// display identity, in the interface, in branch names and in PR titles.
+// display identity, in the interface, in branch names and in pr titles.
 
 import type { PoolClient } from 'pg'
 import { pool, query } from '#/db/pool.ts'
@@ -27,7 +27,7 @@ export interface AssignResult {
 }
 
 // Both ways of putting an assignee on a ticket come through here, so neither can queue
-// a run without the CN5 guard. A second route past this is how CN5 gets bypassed.
+// a run without the one-active-run guard. A second route past this is how it gets bypassed.
 async function runForAssignee(
   client: PoolClient,
   ticketId: number,
@@ -171,7 +171,7 @@ export interface TicketDetail extends TicketRow {
   creator_display_name: string
 }
 
-// Looked up by the number people actually use, REL-9, rather than by ticket_id
+// Looked up by the number people use, REL-9, instead of by ticket_id
 export async function getTicketByNumber(
   projectId: number,
   number: number,

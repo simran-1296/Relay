@@ -15,13 +15,13 @@ export async function createRunForAssignment(
   client: PoolClient,
   ticketId: number,
   agentId: number,
-  // A review run comes through here rather than through a creator of its own, so the CN5
-  // guard and the partial unique index cannot be reached around.
+  // A review run comes through here and not through a creator of its own, so the one-active-run
+  // guard and its partial unique index cannot be reached around.
   trigger: RunTrigger = 'assignment',
 ): Promise<AgentRunRow> {
-  // Read first so an ordinary second assignment gets a reason rather than a constraint
-  // violation. Two racing assignments can both pass this; the partial unique index is
-  // what actually holds, and the catch below is where that lands.
+  // Read first so an ordinary second assignment gets a reason instead of a constraint
+  // violation. Two racing assignments can both pass this, and the partial unique index is
+  // what holds, and the catch below is where that lands.
   const { rows: active } = await client.query<{ run_id: number }>(
     `SELECT run_id FROM agent_run
      WHERE ticket_id = $1 AND status IN ('Queued', 'Running')`,
@@ -75,7 +75,7 @@ export async function appendRunEvent(
     await client.query('BEGIN')
     // The run row is locked before seq is read, the same way ticket numbering locks the
     // project row. Two appends racing would otherwise read the same maximum, and the
-    // unique index on (run_id, seq) refuses the loser rather than letting it through.
+    // unique index on (run_id, seq) refuses the loser, not letting it through.
     const { rows: runs } = await client.query<{ run_id: number }>(
       'SELECT run_id FROM agent_run WHERE run_id = $1 FOR UPDATE',
       [input.runId],
@@ -101,7 +101,7 @@ export async function appendRunEvent(
   }
 }
 
-// Ordered by seq rather than by timestamp: two events written inside one transaction can
+// Ordered by seq and not by timestamp: two events written inside one transaction can
 // share a timestamp, and the order they were appended in is what the evaluation reads.
 export async function listRunEvents(runId: number): Promise<RunEventRow[]> {
   return query<RunEventRow>(
@@ -110,10 +110,10 @@ export async function listRunEvents(runId: number): Promise<RunEventRow[]> {
   )
 }
 
-// The row is the message: there is no broker, and Postgres supplies the exclusion. The
-// inner SELECT locks one queued row; SKIP LOCKED makes a second worker step over it
-// rather than queue behind it, so two workers never wait on each other or share a run.
-// One statement, so a worker that dies mid-claim leaves the row Queued rather than half
+// The row is the message, there is no broker, and postgres supplies the exclusion. The
+// inner select locks one queued row. Skip locked makes a second worker step over it
+// instead of queueing behind it, so two workers never wait on each other or share a run.
+// One statement, so a worker that dies mid-claim leaves the row Queued instead of half
 // taken. Oldest first, because a run that has waited longest has waited longest.
 export async function claimQueuedRun(
   workerId: string,
@@ -134,8 +134,8 @@ export async function claimQueuedRun(
   return run ?? null
 }
 
-// What CN5 refuses a second run against. The picker reads it to disable itself, so the
-// index and the disabled control are answering the same question.
+// What the partial unique index refuses a second run against. The picker reads it to
+// disable itself, so the index and the disabled control answer the same question.
 export async function activeRunForTicket(
   ticketId: number,
 ): Promise<AgentRunRow | null> {
@@ -147,7 +147,7 @@ export async function activeRunForTicket(
   return run ?? null
 }
 
-// What the run panel reads. activeRunForTicket answers CN5 and stops at Queued and
+// What the run panel reads. activeRunForTicket answers that and stops at Queued and
 // Running, but the panel has to draw terminal runs too, so this one ignores status.
 export async function latestRunForTicket(
   ticketId: number,
@@ -160,7 +160,7 @@ export async function latestRunForTicket(
   return run ?? null
 }
 
-// Turns are counted from the log rather than stored on the run, because the log is what
+// Turns are counted from the log, not stored on the run, because the log is what
 // the evaluation reads and a second copy could disagree with it.
 export interface RunProgress {
   turns_used: number
@@ -196,9 +196,8 @@ export async function getRunProgress(
   return progress ?? null
 }
 
-// The bill, which is every turn added up, as against the figure on the run row, which is
-// the size of the largest single prompt. The log is the only place the cumulative one
-// survives, and it is append-only, so this stays recoverable for runs already finished.
+// The bill is every turn added up. The run row holds the largest single prompt instead, so
+// this is the only place the cumulative figure survives, including for finished runs.
 export async function runBillingUsage(runId: number): Promise<BillingUsage> {
   const [totals] = await query<BillingUsage>(
     `SELECT
@@ -222,9 +221,8 @@ export async function runBillingUsage(runId: number): Promise<BillingUsage> {
   )
 }
 
-// What a review run reviews: the most recent run on this ticket that opened a pull
-// request. Excludes review runs, so a second reviewer reviews the writer rather than the
-// first review. No column records the pairing because the ticket already does.
+// The most recent run on this ticket that opened a pull request. Review runs are excluded,
+// so a second reviewer reviews the writer instead of the first review.
 export async function reviewTargetFor(
   ticketId: number,
 ): Promise<AgentRunRow | null> {
@@ -238,9 +236,8 @@ export async function reviewTargetFor(
   return run ?? null
 }
 
-// CN6, both halves. A run whose worker stopped saying it was alive ends as Failed with a
-// reason, and nothing anywhere puts it back to Queued, so no retry can happen quietly.
-// Returns what it terminated, because their containers are now reapable.
+// A run whose worker stopped heartbeating ends Failed, and nothing puts it back to
+// Queued. Returns what it terminated, whose containers are now reapable.
 export async function reapStalledRuns(staleSeconds: number): Promise<number[]> {
   const rows = await query<{ run_id: number }>(
     `UPDATE agent_run
@@ -264,10 +261,8 @@ export async function requestRunCancellation(runId: number): Promise<void> {
   )
 }
 
-// The janitor's side of the question, answered positively: a container is removable only
-// when this database can confirm its run has finished. A run still Running may belong to a
-// live worker, and an id this database has never heard of belongs to another one, which is
-// what a machine running the tests alongside development looks like.
+// Only ids this database can confirm are finished. A Running one may belong to a live
+// worker, and an unknown one belongs to a different database on the same machine.
 export async function finishedRunIds(runIds: number[]): Promise<number[]> {
   if (runIds.length === 0) return []
   const rows = await query<{ run_id: number }>(

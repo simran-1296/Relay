@@ -14,22 +14,21 @@ export interface RunAgentInput {
   client: ModelClient
   model: string
   systemPrompt: string
-  // Split from systemPrompt only so the adapter can cache the half that never changes.
+  // Split from systemPrompt only so the adapter can cache the half that never changes
   systemPerRun: string
   task: string
-  // Where the tools actually run. In a run that is the sandbox container; in the tests it
+  // Where the tools run. In a run that is the sandbox container, in the tests it
   // is a temporary directory, which is the only reason the loop can be tested at all.
   runTool: (
     name: string,
     input: unknown,
   ) => Promise<{ content: string; isError: boolean }>
-  // Called at each turn boundary, before the model is asked again. Records that the run is
-  // alive and says whether a stop has been requested, in one round trip rather than two
-  // because both are answers about the same instant.
+  // Called at each turn boundary. Records that the run is alive and reports whether a stop
+  // has been requested, in one round trip.
   atTurnBoundary?: () => Promise<{ cancelled: boolean }>
   maxTurns: number
   tokenBudget: number
-  // CN3 lives here. The loop knows what happened and the database is somewhere else, so
+  // The append-only event log starts here. The loop knows what happened and the database is somewhere else, so
   // it hands each step to a caller that decides where it goes. Awaited, because an event
   // written after the run finished would be out of order in the log the evaluation reads.
   onEvent?: (event: { type: EventType; payload: unknown }) => Promise<void>
@@ -53,12 +52,9 @@ const EMPTY_USAGE: Usage = {
   cache_creation_input_tokens: 0,
 }
 
-// Every turn re-sends the whole conversation, so a turn's input_tokens already contains
-// every earlier turn's. Summing them charges the same tokens once per remaining turn and
-// grows with the square of the turn count. The running maximum is the sum of the per-turn
-// increases, which is what the conversation actually holds.
-// The billing figure is the cumulative one and is not this. Recover it by summing the
-// turn events for a run, which are append-only and keep each turn's raw usage.
+// A turn's input_tokens already contains every earlier turn's, so summing them grows with
+// the square of the turn count. The maximum is what the conversation holds. This is not
+// the bill: that is the sum, recoverable from the turn events.
 function add(total: Usage, turn: Usage): Usage {
   return {
     input_tokens: Math.max(total.input_tokens, turn.input_tokens),
@@ -70,10 +66,8 @@ function add(total: Usage, turn: Usage): Usage {
   }
 }
 
-// Takes one turn, not the accumulated total. A turn's input already contains every earlier
-// completion, so adding the summed output to it would count all but the last one twice.
-// Cache reads and writes are excluded on purpose. The budget is a spend guard, and a
-// cache read is billed at a fraction of a fresh input token.
+// One turn and not the total. A turn's input already contains every earlier completion, so
+// adding summed output would count all but the last one twice. Cache reads cost a tenth.
 function billable(turn: Usage): number {
   return turn.input_tokens + turn.output_tokens
 }
@@ -106,8 +100,7 @@ export async function runAgent(input: RunAgentInput): Promise<AgentResult> {
   for (;;) {
     if (turns >= input.maxTurns) return done('Failed', 'max_turns')
 
-    // Cooperative, so the run stops between turns rather than mid-call: the model is never
-    // abandoned halfway and the event log always ends on a turn boundary.
+    // Between turns instead of mid-call, so the event log always ends on a boundary
     if (input.atTurnBoundary && (await input.atTurnBoundary()).cancelled) {
       return done('Cancelled', null)
     }
@@ -131,7 +124,7 @@ export async function runAgent(input: RunAgentInput): Promise<AgentResult> {
       await emit({ type: 'llm_message', payload: { text: response.text } })
     }
 
-    // Checked after the turn rather than before it, because the cost of a turn is only
+    // Checked after the turn, not before it, because the cost of a turn is only
     // known once it has happened.
     if (billable(response.usage) > input.tokenBudget) {
       return done('Failed', 'budget_exceeded')
@@ -148,7 +141,7 @@ export async function runAgent(input: RunAgentInput): Promise<AgentResult> {
         return done('Failed', 'refusal')
       default:
         // pause_turn lands here too. It is continuable in principle, but this loop has no
-        // resume path, so it is recorded as a stop rather than quietly carried on.
+        // resume path, so it is recorded as a stop instead of quietly carried on.
         return done('Failed', 'unrecognised_stop', response.stopReason)
     }
 

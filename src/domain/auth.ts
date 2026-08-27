@@ -1,5 +1,5 @@
 // Registration, credential checking and session records. Only the web layer knows about
-// cookies; everything here deals in a raw token string and leaves the transport to it.
+// cookies, and everything here deals in a raw token string, leaving the transport to it.
 
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
 
@@ -32,7 +32,7 @@ async function passwordMatches(
 
   const derived = await deriveKey(password, salt)
   const expectedBytes = Buffer.from(expected, 'hex')
-  // timingSafeEqual throws on a length mismatch rather than returning false, so the
+  // timingSafeEqual throws on a length mismatch instead of returning false, so the
   // lengths have to be compared first and in the ordinary way.
   return (
     derived.length === expectedBytes.length &&
@@ -52,9 +52,8 @@ export interface RegisterInput {
 
 export async function registerUser(input: RegisterInput): Promise<UserRow> {
   const passwordHash = await hashPassword(input.password)
-  // TODO: a duplicate username or email surfaces as a raw unique violation. Whether the
-  // form should say which field clashed, or stay vague to avoid confirming an account
-  // exists, is not decided
+  // A duplicate username or email surfaces as a raw unique violation, the form does not
+  // say which field clashed..
   return queryOne<UserRow>(
     `INSERT INTO "user" (username, email, display_name, user_type, password_hash)
      VALUES ($1, $2, $3, 'human', $4)
@@ -71,7 +70,7 @@ export async function verifyCredentials(
     email,
   ])
   // Agents hold no password and never sign in. Refusing them on user_type keeps that a
-  // rule of its own rather than something a null hash happens to enforce.
+  // rule of its own instead of something a null hash happens to enforce.
   if (!user || user.user_type !== 'human' || !user.password_hash) return null
 
   return (await passwordMatches(password, user.password_hash)) ? user : null

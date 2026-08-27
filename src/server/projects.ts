@@ -1,5 +1,5 @@
 // Server functions for the project screens. Each function resolves the session itself
-// rather than trusting a user id from the browser.
+// instead of trusting a user id from the browser.
 
 import { createServerFn } from '@tanstack/react-start'
 import { setResponseStatus } from '@tanstack/react-start/server'
@@ -50,7 +50,7 @@ export const addProject = createServerFn({ method: 'POST' })
       })
       return { key: project.key, error: null }
     } catch {
-      // The only constraint a person can trip from this form is the unique key, and
+      // The only constraint someone can trip from this form is the unique key, and
       // unlike an account name there is nothing to be learned from saying so.
       return {
         key: null,

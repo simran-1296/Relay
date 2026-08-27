@@ -1,5 +1,11 @@
-// One active run per ticket, and event ordering, both against a real database. Neither
-// guarantee is visible from the calling code: one is a partial index, one is a row lock.
+// One active run per ticket, and event ordering. Partial index and row lock, neither
+// visible from the calling code.
+//
+// - Fixture returned not seeded, each test cleans up
+// - base_sha written at clone time, a queued run has none
+// - First test never reaches the index, assignTicket's row lock serialises first. Second
+//   holds both transactions open so the insert really meets it
+// - Index covers Queued and Running only, which is why it is partial
 
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -17,8 +23,6 @@ import type { ProjectRow, UserRow } from '#/shared/rows.ts'
 
 after(() => pool.end())
 
-// One human to create things and one agent to assign them to, plus a project and a
-// ticket. Returned rather than seeded globally so each test cleans up after itself.
 async function fixture(t: { after: (fn: () => Promise<unknown>) => void }) {
   const suffix = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
   const human = await queryOne<UserRow>(
@@ -76,7 +80,6 @@ test('assigning to an agent queues exactly one run', async (t) => {
   assert.ok(result.run)
   assert.equal(result.run.status, 'Queued')
   assert.equal(result.run.trigger, 'assignment')
-  // Written at clone time, so a queued run has none yet.
   assert.equal(result.run.base_sha, null)
 })
 
@@ -110,9 +113,6 @@ test('concurrent assignments to one ticket produce one run, not two', async (t) 
   assert.equal(runs.length, 1)
 })
 
-// The test above never reaches the index: assignTicket updates the ticket first, and
-// that row lock serialises the two callers before either reads agent_run. This one
-// holds both transactions open so the second insert really does meet the index.
 test('the partial index refuses a second run when the check cannot', async (t) => {
   const { agent, ticket } = await fixture(t)
   const first = await pool.connect()
@@ -123,8 +123,6 @@ test('the partial index refuses a second run when the check cannot', async (t) =
     await second.query('BEGIN')
 
     await createRunForAssignment(first, ticket.ticket_id, agent.user_id)
-    // Started before the first commits, so its check sees no active run and it goes on
-    // to insert. The insert then blocks on the index until the first transaction lands.
     const blocked = createRunForAssignment(
       second,
       ticket.ticket_id,
@@ -164,7 +162,6 @@ test('a finished run does not block the next one', async (t) => {
     first.run.run_id,
   ])
 
-  // The index only covers Queued and Running, which is the whole reason it is partial.
   const second = await assignTicket(ticket.ticket_id, agent.user_id)
   assert.ok(second.run)
   assert.notEqual(second.run.run_id, first.run.run_id)

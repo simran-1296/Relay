@@ -3,7 +3,7 @@ import { useState } from 'react'
 import AssigneeChip from '#/components/AssigneeChip.tsx'
 import type { ProjectMember } from '#/domain/project.ts'
 
-// One component in both the New Ticket modal and Ticket Detail, on purpose. Assigning
+// One component in both the new ticket modal and ticket detail, on purpose. Assigning
 // an agent has to mean the same thing in both places or the peer claim stops holding.
 export default function AssigneePicker({
   members,
@@ -15,10 +15,10 @@ export default function AssigneePicker({
   members: ProjectMember[]
   value: number | null
   // The assignee may be an agent the list no longer offers, an inactive one especially.
-  // Without this such a ticket would read as Unassigned.
+  // Without this such a ticket would read as unassigned.
   valueLabel?: string | null
   // Set when a run is already active. The rule is a partial unique index in the
-  // database; this is that rule made visible rather than a second copy of it.
+  // database, so this is that rule made visible and not a second copy of it.
   disabledReason?: string | null
   onAssign: (assigneeId: number | null) => void
 }) {
@@ -58,7 +58,7 @@ export default function AssigneePicker({
         <p className="mt-1 text-xs text-neutral-600">{disabledReason}</p>
       ) : (
         // The one place the interface says agents and people differ, because here they
-        // genuinely do. Everywhere else the restraint is the argument.
+        // do. Everywhere else the restraint is the argument.
         <p className="mt-1 text-xs text-neutral-500">
           Assigning to an agent starts a run.
         </p>

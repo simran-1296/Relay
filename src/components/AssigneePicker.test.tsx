@@ -1,5 +1,8 @@
-// The two claims the interface makes about agents that a reader could check by looking:
-// that an agent is drawn exactly like a person, and that an assigned agent is named.
+// Agents are drawn like people, and an assigned agent is named.
+//
+// - cleanup explicit, vitest globals off, renders would stack
+// - Chip check is markup, not appearance
+// - Inactive agent stays on tickets it has, absent from the list
 
 import { afterEach, expect, test } from 'vitest'
 import {
@@ -14,8 +17,6 @@ import AssigneeChip from '#/components/AssigneeChip.tsx'
 import AssigneePicker from '#/components/AssigneePicker.tsx'
 import type { ProjectMember } from '#/domain/project.ts'
 
-// Explicit because auto-cleanup only registers with vitest globals, which this project
-// does not use. Without it each render stacks and getByRole finds two of everything.
 afterEach(cleanup)
 
 const members: ProjectMember[] = [
@@ -23,9 +24,6 @@ const members: ProjectMember[] = [
   { user_id: 2, display_name: 'Sonny', user_type: 'agent' },
 ]
 
-// 06b names this as the single thing a reader should take from the board picture, and it
-// was verified once by hand and then guarded by nothing. Markup, not appearance: two
-// elements with the same tag and classes render the same however the stylesheet changes.
 test('an agent chip and a human chip differ only in their letter', () => {
   const human = render(<AssigneeChip userType="human" />).container
     .firstElementChild
@@ -39,8 +37,6 @@ test('an agent chip and a human chip differ only in their letter', () => {
 })
 
 test('an assignee missing from the list is still named, not shown as Unassigned', () => {
-  // An inactive agent is exactly this case: it stays on tickets it was already given
-  // while being absent from the list, which is what put Unassigned on screen before.
   render(
     <AssigneePicker
       members={members}
@@ -75,6 +71,5 @@ test('an active run disables the picker and says why', () => {
 
   expect(screen.getByRole('button').hasAttribute('disabled')).toBe(true)
   expect(screen.getByText(/Run 7 is running/)).toBeTruthy()
-  // The line about starting a run belongs to a picker you can actually use.
   expect(screen.queryByText(/starts a run/)).toBeNull()
 })

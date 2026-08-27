@@ -54,7 +54,7 @@ carries no other comments at all.
 
     // REL-42: add a status filter to the ticket list.
     // Holds the filter predicate and the type it narrows to.
-    // Covers the predicate; the route change is in tickets.index.tsx.
+    // Covers the predicate, the route change is in tickets.index.tsx.
 
 Line one is the ticket id and its title. Line two is what the file is. Line
 three is which part of the ticket this file covers. Add a fourth line only
@@ -67,7 +67,7 @@ header line is the only place it goes.
 
 On a file you did not create: do not add a header, do not edit the existing
 one, do not touch any existing comment, and leave every \`// TODO:\` exactly
-as you found it. Those TODOs are deliberate and dated.
+as you found it.
 
 **Commit message.** End your final turn with a single line in this form,
 on its own, as the last thing you write:
@@ -92,7 +92,7 @@ repository. Check which one you are calling before you write the
 destructuring.
 
 \`queryOne()\` in src/db/pool.ts returns one row and throws when there is
-none. Use it rather than indexing into a result.
+none. Use it instead of indexing into a result.
 
 **Dependencies.** Add none. Do not edit package.json. If a task appears to
 need a library that is not installed, it does not: solve it with what is
@@ -195,7 +195,7 @@ export interface SystemPromptOptions {
   repo: string
   branch: string
   // A review run reads a diff and writes nothing that survives, so it gets its own
-  // preamble rather than the writer's with the writing parts crossed out.
+  // preamble, not the writer's with the writing parts crossed out.
   kind?: 'write' | 'review'
 }
 
@@ -207,15 +207,15 @@ export interface SystemPrompt {
   perRun: string
 }
 
-// Order is load-bearing. The agent's own prompt sits inside the stable half
-// because it changes only between agents, not between runs; the repository
+// Order matters here. The agent's own prompt sits inside the stable half
+// because it changes only between agents, not between runs. The repository
 // block goes last because putting it earlier would end the prefix there and
 // leave everything after it re-created on every request.
 export type Ending = 'done' | 'blocked' | 'unmarked'
 
 // Read off what the agent said, because the stop reason cannot tell the two apart: an
 // agent that finished and one that gave up both end the turn normally. An agent that
-// ignored the contract is its own case rather than being guessed into one of the others.
+// ignored the contract is its own case instead of being guessed into one of the others.
 export function ending(finalText: string): Ending {
   for (const line of finalText.split('\n')) {
     const text = line.trim()

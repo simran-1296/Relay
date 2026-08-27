@@ -22,7 +22,7 @@ import {
 import { requireSessionUser } from '#/server/current-user.ts'
 import type { TicketPriority, TicketStatus } from '#/shared/values.ts'
 
-// Membership is checked here rather than inside updateTicket because the worker and
+// Membership is checked here instead of inside updateTicket because the worker and
 // the webhook will call that function with no user at all.
 async function findTicket(key: string, number: number) {
   const user = await requireSessionUser()
@@ -58,8 +58,8 @@ export const loadTicket = createServerFn()
     const found = await findTicket(data.key, data.number)
     if (!found) return null
 
-    // The picker reads activeRun to disable itself; the panel needs the terminal ones
-    // too, and they are the same row whenever a run is live.
+    // The picker reads activeRun to disable itself, and the panel needs the terminal ones
+    // too, which are the same row whenever a run is live.
     const latestRun = await latestRunForTicket(found.ticket.ticket_id)
 
     return {
@@ -151,13 +151,13 @@ export const setAssignee = createServerFn({ method: 'POST' })
   .handler(async ({ data }) => {
     try {
       const { ticket } = await requireTicket(data.key, data.number)
-      // Returns as soon as the row is committed (CN2). The run is Queued and a worker
-      // claims it; nothing here waits on a model call.
+      // Returns as soon as the row is committed. The run is Queued and a worker
+      // claims it, nothing here waits on a model call.
       await assignTicket(ticket.ticket_id, data.assigneeId)
       return { error: null }
     } catch (err) {
       // The picker is meant to be disabled while a run is active, so this is the
-      // backstop for a stale page rather than the path anyone should see.
+      // backstop for a stale page and not the path anyone should see.
       if (err instanceof RunAlreadyActive) {
         setResponseStatus(409)
         return { error: 'That ticket already has a run in progress.' }

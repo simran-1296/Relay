@@ -1,6 +1,9 @@
-// The reaper is the first thing here that mutates rows it did not create, so these run
-// against relay_test rather than the development database. Every other test could be
-// scoped by cleaning up after itself; a scan cannot, because it finds whatever is there.
+// First thing here that mutates rows it did not create, so relay_test not the dev database.
+// A scan cannot be scoped, it finds whatever is there.
+//
+// - Runs inserted not assigned, these need to choose the heartbeat
+// - A terminal run is invisible to a worker, nothing writes Queued after a start
+// - Cancelling is a pair of values, not a sixth status
 
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -61,8 +64,6 @@ async function fixture(t: { after: (fn: () => Promise<unknown>) => void }) {
     ])
   })
 
-  // Inserted rather than assigned, because these tests are about a run's heartbeat and
-  // need to choose it.
   async function runningRun(title: string, secondsSinceHeartbeat: number) {
     const ticket: TicketRow = await createTicket({
       projectId: project.project_id,
@@ -112,13 +113,11 @@ test('a run still heartbeating is left alone', async (t) => {
   assert.equal(untouched.status, 'Running')
 })
 
-test('nothing puts a lost run back on the queue, which is the second half of CN6', async (t) => {
+test('nothing puts a lost run back on the queue, which is the second half of no retries', async (t) => {
   const { runningRun } = await fixture(t)
   const stalled = await runningRun('not retried', STALE * 2)
   await reapStalledRuns(STALE)
 
-  // The queue is Queued rows, so a terminal run is invisible to a worker asking for work.
-  // Nothing in the codebase writes Queued after a run has started; this is what asserts it.
   assert.equal(await claimQueuedRun('a-fresh-worker'), null)
 
   const lost = await queryOne<AgentRunRow>(
@@ -164,7 +163,6 @@ test('asking a run to stop marks it without changing its status', async (t) => {
     'SELECT * FROM agent_run WHERE run_id = $1',
     [live.run_id],
   )
-  // Cancelling is this pair of values, not a sixth status.
   assert.equal(marked.status, 'Running')
   assert.notEqual(marked.cancel_requested_at, null)
 })

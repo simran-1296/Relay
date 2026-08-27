@@ -1,6 +1,9 @@
-// A real worker process is started, claims a real run, and is killed with SIGKILL while
-// the run is in flight, so nothing it would have done on the way out gets a chance to run.
-// Against relay_test, because the reaper it then calls scans every row.
+// Real worker, real run, sigkill mid-flight so nothing on the way out runs. relay_test,
+// the reaper it calls scans every row.
+//
+// - Kill lands after the opening comment, which is why one is deleted
+// - Killed the moment the container exists, so no network and no spend
+// - The clock is the only simulated part
 
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -77,7 +80,6 @@ test('a worker killed mid-run leaves a row the reaper terminates', async (t) => 
     await destroySandbox(queued.run_id)
     await query('DELETE FROM run_event WHERE run_id = $1', [queued.run_id])
     await query('DELETE FROM agent_run WHERE run_id = $1', [queued.run_id])
-    // The run gets as far as posting its opening comment before the kill lands.
     await query('DELETE FROM comment WHERE ticket_id = $1', [ticket.ticket_id])
     await query('DELETE FROM ticket WHERE project_id = $1', [
       project.project_id,
@@ -100,8 +102,6 @@ test('a worker killed mid-run leaves a row the reaper terminates', async (t) => 
     { stdio: 'ignore' },
   )
 
-  // Killed the moment the container exists, which is while the runtime is being copied in
-  // and before the clone starts, so this test reaches no network and spends nothing.
   const deadline = Date.now() + 30_000
   while (!(await containerExists(queued.run_id))) {
     assert.ok(Date.now() < deadline, 'the worker never started the run')
@@ -124,8 +124,6 @@ test('a worker killed mid-run leaves a row the reaper terminates', async (t) => 
   )
   assert.equal(turns.length, 0, 'the kill landed after the model was called')
 
-  // The only simulated part. The kill is real and the row is real; waiting a full minute
-  // for the clock to catch up would add a minute to the suite for nothing.
   await query(
     `UPDATE agent_run
      SET heartbeat_at = now() - make_interval(secs => $2::double precision)

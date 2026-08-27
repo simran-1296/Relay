@@ -63,8 +63,8 @@ function RunDetail() {
         <Field label="Started">{time(run.started_at)}</Field>
         <Field label="Branch">{run.branch_name ?? 'none'}</Field>
         <Field label="Ended">{time(run.finished_at)}</Field>
-        {/* Against the caps rather than as bare numbers, so the guardrails are visible
-            while the run is alive rather than only in the reason for its death. */}
+        {/* Against the caps instead of as bare numbers, so the guardrails are visible
+            while the run is alive and not only in the reason for its death. */}
         <Field label="Turns">
           {progress.turns_used} of {progress.max_turns}
         </Field>
@@ -88,8 +88,8 @@ function RunDetail() {
       ) : null}
 
       <div className="mt-4 flex gap-2">
-        {/* Run ids go into tracker slides and the dissertation, so copying one is worth a
-            button rather than a careful selection by hand. */}
+        {/* Run ids get copied out often enough to be worth a button instead of a careful
+            selection by hand. */}
         <button
           onClick={async () => {
             await navigator.clipboard.writeText(String(run.run_id))

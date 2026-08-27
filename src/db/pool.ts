@@ -13,7 +13,7 @@ export async function query<T>(
   return result.rows
 }
 
-// For statements that must produce exactly one row, INSERT ... RETURNING above all.
+// For statements that must produce exactly one row, insert ... Returning above all.
 // Throwing here keeps an undefined from travelling into a caller that has no way to
 // tell "no row came back" from "the row came back empty".
 export async function queryOne<T>(

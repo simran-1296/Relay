@@ -1,4 +1,4 @@
-// The agent run panel on a ticket. Eight states, because Queued and Cancelling are things
+// The agent run panel on a ticket. Eight states, because Queued and cancelling are things
 // a person sits in and waiting is not a loading spinner. Cancelling is not a status: it is
 // Running with a cancellation already asked for.
 
@@ -46,7 +46,7 @@ export default function RunPanel({
   const started = run.started_at ? new Date(run.started_at) : null
   const finished = run.finished_at ? new Date(run.finished_at) : null
 
-  // The heading a person reads first. Cancelling only exists here, never in the database.
+  // First thing someone reads. Cancelling only exists here, never in the database
   const heading = stopping ? 'Cancelling' : run.status
 
   return (
@@ -97,8 +97,8 @@ export default function RunPanel({
         </p>
       ) : null}
 
-      {/* The reason is on the face of the panel rather than buried in the log, because a
-          person needs to know a run stopped on a cap rather than on a bug. */}
+      {/* The reason is on the face of the panel instead of buried in the log, because a
+          person needs to know a run stopped on a cap instead of on a bug. */}
       {run.failure_reason ? (
         <p className="font-mono text-xs text-neutral-700">
           {run.failure_reason}
@@ -130,7 +130,7 @@ export default function RunPanel({
         View full log
       </Link>
 
-      {/* Disabled and relabelled rather than removed: a button that vanishes reads as a
+      {/* Disabled and relabelled, not removed: a button that vanishes reads as a
           completed action, and this one has not completed anything yet. */}
       {live ? (
         <button

@@ -109,8 +109,8 @@ function TicketDetail() {
                 }}
               />
             ) : (
-              // Held as plain text with line breaks preserved. M3 asks for markdown,
-              // which needs a dependency that has not been agreed.
+              // Held as plain text with line breaks preserved. Markdown would need a
+              // dependency that has not been agreed..
               <p className="text-sm whitespace-pre-wrap text-neutral-700">
                 {ticket.description || 'No description yet.'}
               </p>
@@ -132,7 +132,6 @@ function TicketDetail() {
                     className="rounded border border-neutral-200 p-3"
                   >
                     <div className="flex items-center gap-2 text-xs text-neutral-600">
-                      {/* Same chip as the board, and the same one an agent gets. */}
                       <AssigneeChip userType={comment.author_user_type} />
                       <span>{comment.author_display_name}</span>
                       <span className="text-neutral-400">
@@ -267,7 +266,7 @@ function TicketDetail() {
                       Open on GitHub
                     </a>
                   ) : null}
-                  {/* Stays, rather than being a placeholder for the webhook: with nothing
+                  {/* Stays, and is not a placeholder for the webhook. With nothing
                       pushing pull request state in, this is how it arrives. */}
                   <button
                     onClick={() => router.invalidate()}

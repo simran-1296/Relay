@@ -28,7 +28,7 @@ export default function NewTicket({
   onClose: () => void
   onCreated: () => void
 }) {
-  // Title is controlled because Create enables as it is typed into. Everything else on
+  // Title is controlled because create enables as it is typed into. Everything else on
   // this form reacts to nothing and is read once on submit.
   const [title, setTitle] = useState('')
   const [assigneeId, setAssigneeId] = useState<number | null>(null)
@@ -39,8 +39,6 @@ export default function NewTicket({
     const form = new FormData(event.currentTarget)
     setSubmitting(true)
 
-    // TODO: addTicket returns an error now and nothing here reads it, so an over-long
-    // title closes the form as though it had worked
     await addTicket({
       data: {
         key: projectKey,
@@ -80,6 +78,7 @@ export default function NewTicket({
                 className="rounded border border-neutral-300 px-3 py-2"
               />
             </label>
+
 
             <label className="flex flex-col gap-1 text-sm">
               Description

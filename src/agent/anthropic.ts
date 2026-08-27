@@ -1,5 +1,5 @@
 // The real client behind the model interface. Translates between the loop's message
-// shapes and the Messages API and does nothing else: no retry, no fallback, no state.
+// shapes and the messages api and does nothing else: no retry, no fallback, no state.
 
 import Anthropic from '@anthropic-ai/sdk'
 import type {
@@ -22,7 +22,7 @@ function toMessages(messages: ConversationMessage[]): Anthropic.MessageParam[] {
 
     if (message.role === 'assistant') {
       const content: Anthropic.ContentBlockParam[] = []
-      // An empty text block is rejected, and a turn that only called tools has no text.
+      // An empty text block is rejected, and a turn that only called tools has no text
       if (message.text) content.push({ type: 'text', text: message.text })
       for (const call of message.toolCalls) {
         content.push({
@@ -35,7 +35,7 @@ function toMessages(messages: ConversationMessage[]): Anthropic.MessageParam[] {
       return { role: 'assistant', content }
     }
 
-    // Tool results go back as a user turn. The API has no tool role, and all of a turn's
+    // Tool results go back as a user turn. The api has no tool role, and all of a turn's
     // results must arrive in one message or the model stops calling tools in parallel.
     return {
       role: 'user',
@@ -61,11 +61,11 @@ export class AnthropicClient implements ModelClient {
       model: request.model,
       max_tokens: MAX_RESPONSE_TOKENS,
       // Off by decision, not by default. Thinking tokens count against the run budget and
-      // change how a run fails, and both are measured, so an SDK default that could move
+      // change how a run fails, and both are measured, so an sdk default that could move
       // under a version bump is not something to inherit.
       thinking: { type: 'disabled' },
       // Two blocks, and the breakpoint between them is the point. The first is identical
-      // across every run of an agent so it caches; the second carries the branch and
+      // across every run of an agent so it caches, and the second carries the branch and
       // would end the prefix on every request if it sat inside the cached block.
       system: [
         {
@@ -94,7 +94,7 @@ export class AnthropicClient implements ModelClient {
 
     return {
       // Null only on a streamed response, which this is not. Passing the literal through
-      // means an unmapped value fails the run rather than being read as something known.
+      // means an unmapped value fails the run, not being read as something known.
       stopReason: response.stop_reason ?? 'none',
       text,
       toolCalls,

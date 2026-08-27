@@ -1,5 +1,8 @@
-// Branch naming and the local half of the git module, against a throwaway repository.
-// Clone, push and pull request creation need the network and are exercised by hand.
+// Branch naming and the local half of git, throwaway repo. Clone and push need the network.
+//
+// - Titles are free text, anything outside a-z0-9 collapsed not escaped
+// - No edits means no empty commit and no diffless pull request
+// - Token check reads raw bytes, git's parser drops comments and would miss one there
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -37,8 +40,6 @@ test('a branch name carries the ticket and a slug of its title', () => {
 })
 
 test('punctuation and case never reach the branch name', () => {
-  // Ticket titles are free text and end up in a shell-adjacent argument, so anything
-  // outside a-z0-9 is collapsed rather than escaped.
   assert.equal(
     branchName('REL', 12, "Don't break the picker!! (again)"),
     'agent/REL-12-don-t-break-the-picker-again',
@@ -60,8 +61,6 @@ test('committing with nothing staged reports false and writes no commit', async 
   await writeFile(join(dir, 'a.txt'), 'first\n')
   assert.equal(await commitAll(hostGit(dir), 'first commit', author), true)
 
-  // An agent that edits nothing must not produce an empty commit and then a pull
-  // request with no diff in it.
   assert.equal(
     await commitAll(hostGit(dir), 'should not happen', author),
     false,
@@ -86,7 +85,6 @@ test('the commit is authored by the agent, not by whoever runs the worker', asyn
 
 test('a token written into the remote URL is caught', async (t) => {
   const dir = await repo(t)
-  // What a convenience wrapper setting an authenticated remote would leave behind.
   await run(
     'git',
     ['remote', 'add', 'origin', 'https://x:secret-tok@github.com/a/b.git'],
@@ -99,7 +97,7 @@ test('a token written into the remote URL is caught', async (t) => {
   )
 })
 
-test('a clean remote URL passes the token check', async (t) => {
+test('a remote URL with no credentials passes the token check', async (t) => {
   const dir = await repo(t)
   await run('git', ['remote', 'add', 'origin', 'https://github.com/a/b.git'], {
     cwd: dir,
@@ -110,8 +108,6 @@ test('a clean remote URL passes the token check', async (t) => {
 
 test('a token left anywhere in the config file is caught, not only in a value', async (t) => {
   const dir = await repo(t)
-  // What git's own parser drops on the floor, which is the half a check on parsed values
-  // would never see.
   await appendFile(join(dir, '.git', 'config'), '\t# left behind: secret-tok\n')
 
   await assert.rejects(

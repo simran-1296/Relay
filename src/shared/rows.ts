@@ -13,7 +13,7 @@ import type {
   UserType,
 } from '#/shared/values.ts'
 
-// Agents are users too, told apart by user_type, which is what lets a single assignee
+// Agents are users too, told apart by user_type, which lets a single assignee
 // column point at either kind.
 export interface UserRow {
   user_id: number
@@ -100,14 +100,14 @@ export interface AgentRunRow {
   output_tokens: number
   cache_read_input_tokens: number
   cache_creation_input_tokens: number
-  // numeric arrives from the driver as a string. Convert at the point of use.
+  // numeric arrives from the driver as a string. Convert at the point of use
   cost_estimate: string
   worker_id: string | null
   heartbeat_at: Date | null
-  // Set when a person asks the run to stop. The run keeps status Running until it reaches
+  // Set when someone asks the run to stop. The run keeps status Running until it reaches
   // a turn boundary and stops itself, which is the Cancelling the interface shows.
   cancel_requested_at: Date | null
-  // Null until the workspace is cloned, which is after the row is created.
+  // Null until the workspace is cloned, which is after the row is created
   base_sha: string | null
 }
 

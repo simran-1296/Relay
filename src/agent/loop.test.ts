@@ -1,5 +1,9 @@
-// Every guardrail exit and every tool, driven by a scripted client against a temporary
-// workspace. No API key, no network, no spend.
+// Every guardrail exit and every tool. Scripted client, temp workspace, no key or spend.
+//
+// - Cancelled carries no reason, check constraint agrees
+// - A stopped loop leaves a scripted reply unused
+// - Each turn's input holds every earlier completion, so summing the outputs into a budget
+//   ends a run a turn early
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -74,9 +78,7 @@ test('a cancellation stops the run at the next turn boundary, not mid-call', asy
   })
 
   assert.equal(result.outcome, 'Cancelled')
-  // Cancelled is not a failure, so it carries no reason and the CHECK constraint agrees.
   assert.equal(result.failureReason, null)
-  // One turn ran and the script still holds a reply, so the loop stopped rather than ended.
   assert.equal(result.turns, 1)
 })
 
@@ -142,8 +144,6 @@ test('running out of turns fails as max_turns and stops asking', async () => {
 
   assert.equal(result.failureReason, 'max_turns')
   assert.equal(result.turns, 2)
-  // The third scripted reply is never requested, which is what "the cap is enforced"
-  // means in practice.
   assert.equal(client.requests.length, 2)
 })
 
@@ -163,8 +163,6 @@ test('exceeding the token budget fails as budget_exceeded', async () => {
 })
 
 test('the budget weighs one turn, not the running total of every completion', async () => {
-  // Every completion is re-sent inside the next turn's input, so a budget that added the
-  // summed output to it would stop this run a turn early.
   const turn = (input: number) =>
     reply('tool_use', {
       toolCalls: [{ id: 't1', name: 'list_files', input: {} }],
@@ -179,8 +177,6 @@ test('the budget weighs one turn, not the running total of every completion', as
 })
 
 test('input_tokens counts each turn once, not the whole conversation per turn', async () => {
-  // Each turn's prompt contains the previous one, so these are conversation sizes, not
-  // per-turn costs. 300 of new text arrives between each pair.
   const growing = (input: number) =>
     reply('tool_use', {
       toolCalls: [{ id: 't1', name: 'list_files', input: {} }],
@@ -291,7 +287,7 @@ test('search reports path, line number and text', async () => {
   assert.match(hits, /nested\/two\.txt:1: beta/)
 })
 
-test('a failing tool is returned to the model rather than ending the run', async () => {
+test('a failing tool is returned to the model instead of ending the run', async () => {
   const client = new ScriptedModelClient([
     reply('tool_use', {
       toolCalls: [

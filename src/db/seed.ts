@@ -9,7 +9,7 @@ import { addComment } from '#/domain/comment.ts'
 import type { AgentRunRow, UserRow } from '#/shared/rows.ts'
 
 async function main() {
-  // Through registerUser so the seeded human can actually sign in locally. Agents are
+  // Through registerUser so the seeded human can sign in locally. Agents are
   // inserted raw below and keep a null hash, because they have no password at all.
   const human = await registerUser({
     username: 'hooman',
@@ -113,8 +113,8 @@ async function main() {
     avatarTicket,
     websocketTicket,
   ] = created
-  // the agent runs below are written against these by name, so shortening the list
-  // above without updating them should fail here rather than halfway through
+  // The agent runs below are written against these by name, so shortening the list
+  // above without updating them should fail here instead of halfway through
   if (
     !loginTicket ||
     !boardTicket ||
@@ -130,7 +130,7 @@ async function main() {
   const minutesAgo = (minutes: number) =>
     new Date(now.getTime() - minutes * 60_000)
 
-  // Raw SQL rather than the domain function. Seeding must not enqueue real work.
+  // Raw sql, not the domain function. Seeding must not enqueue real work.
   const failedRun = await queryOne<AgentRunRow>(
     `INSERT INTO agent_run
        (ticket_id, agent_id, status, "trigger", branch_name, created_at, started_at, finished_at,
@@ -203,7 +203,7 @@ async function main() {
     )
   }
 
-  // Tokens sum above the agent's budget on purpose, so the failure reason is earned.
+  // Tokens sum above the agent's budget on purpose, so the failure reason is earned
   await query(
     `INSERT INTO agent_run
        (ticket_id, agent_id, status, "trigger", branch_name, created_at, started_at, finished_at,
@@ -255,7 +255,7 @@ async function main() {
   // No seeded run is left Running. A row saying it is in progress has nothing running it,
   // so it never heartbeats, and the reaper cannot tell it from a run whose worker died.
   // The board shows a live run when there is one, which takes about fifteen seconds.
-  // This one is what the reaper actually did to it, and the ticket stays In Progress
+  // This one is what the reaper did to it, and the ticket stays In Progress
   // because nothing moves a ticket back when its run dies.
   await query(
     `INSERT INTO agent_run
@@ -282,8 +282,8 @@ async function main() {
     [hai.user_id, 'In Progress', flakyTestTicket.ticket_id],
   )
 
-  // Succeeded with the pull request still open, which is what a ticket sitting In
-  // Review looks like and the only place pr_state 'Open' is exercised.
+  // Succeeded with the pull request still open, which is what a ticket sitting
+  // In Review looks like and the only place pr_state 'Open' is exercised.
   await query(
     `INSERT INTO agent_run
        (ticket_id, agent_id, status, "trigger", branch_name, pr_number, pr_url, pr_state,
@@ -309,14 +309,14 @@ async function main() {
     [sonny.user_id, 'In Review', avatarTicket.ticket_id],
   )
 
-  // Cancelled rather than deleted: the design pack rules websockets out, and a
+  // Cancelled instead of deleted: websockets are ruled out, and a
   // rejected ticket is part of the record.
   await query('UPDATE ticket SET status = $1 WHERE ticket_id = $2', [
     'Cancelled',
     websocketTicket.ticket_id,
   ])
 
-  // The one human assignee. Every other assigned ticket goes to an agent, so without
+  // Only human assignee in the data. Every other assigned ticket goes to an agent, so without
   // this the board never draws a human chip at all.
   const readmeTicket = created[4]
   if (!readmeTicket) throw new Error('seed expected a fifth ticket')

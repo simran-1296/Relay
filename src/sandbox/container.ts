@@ -1,4 +1,4 @@
-// One Docker container per run. The clone lives inside it, the four tools execute inside
+// One docker container per run. The clone lives inside it, the four tools execute inside
 // it, and it holds no network at all while the agent is acting. The loop, the model call
 // and every database write stay outside in the worker.
 
@@ -11,8 +11,8 @@ import type { GitRunner, RepoTarget } from '#/github/git.ts'
 
 const exec = promisify(execFile)
 
-// Pinned by digest, not by tag. node:24 moves, and a pull between two runs of one batch
-// would change git or the type-stripping behaviour underneath the corpus.
+// Pinned by digest, not by tag. node:24 moves, and a pull between two runs would change
+// git or the type-stripping behaviour underneath them, so they stop being comparable.
 const IMAGE =
   'node@sha256:934240a162082fd8b8a2f90cd5114446443f1eba1c5378f6687167ca405e6584'
 
@@ -28,8 +28,8 @@ const RUNTIME = '/relay'
 
 const repoRoot = join(import.meta.dirname, '..', '..')
 
-// Separated from a git or GitHub failure because they call for different failure reasons
-// on the run, and a wrong reason is worse than a coarse one.
+// Kept apart from a git or GitHub failure, which want a different reason on the run. A
+// wrong reason is worse than a coarse one.
 export class SandboxError extends Error {}
 
 async function docker(
@@ -85,8 +85,8 @@ export function sandboxName(runId: number): string {
   return `relay-run-${runId}`
 }
 
-// tools.ts is copied in whole rather than split into a container-side module, so there is
-// one file to read and one file to freeze. It imports zod, so zod comes with it.
+// tools.ts is copied in whole instead of split, so there is one file to freeze rather
+// than two that can drift. It imports zod, so zod comes along with it.
 async function copyRuntime(name: string): Promise<void> {
   await docker([
     'exec',
@@ -138,8 +138,8 @@ export async function startSandbox(
       'GIT_CONFIG_COUNT=1',
       '--env',
       'GIT_CONFIG_KEY_0=http.extraHeader',
-      // Name only, no value. Docker reads it from this process's environment, so the
-      // credential appears in no argv on either side of the boundary.
+      // Name only, no value. docker reads it from this process's environment, so the
+      // credential never appears in an argv, here or inside the container.
       '--env',
       'GIT_CONFIG_VALUE_0',
       IMAGE,
@@ -179,7 +179,7 @@ export async function startSandbox(
       await docker(['network', 'connect', 'bridge', name])
     },
 
-    // Checked rather than assumed, because the whole of the agent's turns run behind it.
+    // Checked and not assumed, because the whole of the agent's turns run behind it.
     async assertOffline() {
       const count = await docker([
         'inspect',
@@ -198,7 +198,7 @@ export async function startSandbox(
   }
 }
 
-// The ids of every container this machine still holds for a run, whether or not the
+// Ids of every container this machine still holds for a run, whether or not the
 // worker that created it is alive.
 export async function labelledRunIds(): Promise<number[]> {
   const out = await docker([

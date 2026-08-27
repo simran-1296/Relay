@@ -1,5 +1,5 @@
 // The four tools an agent gets, and there are exactly four. There is no run_command and
-// no shell: agents cannot run tests or typechecks, and verification happens in CI on the
+// no shell: agents cannot run tests or typechecks, and verification happens in ci on the
 // pull request and in human review. Adding a fifth is a scope decision, not a fix.
 
 import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises'
@@ -21,7 +21,7 @@ export function truncate(output: string): string {
 }
 
 // Everything a tool touches is resolved against the workspace and refused if it escapes.
-// This runs inside the run's container, so an escape would reach the container rather than
+// This runs inside the run's container, so an escape would reach the container and not
 // the machine. It stays because the refusal is a message the model reads and acts on.
 function resolveInside(workspace: string, relative: string): string {
   const root = path.resolve(workspace)
@@ -143,7 +143,7 @@ const writeFileTool: Tool = {
 
     const before = await readFile(target, 'utf8')
 
-    // Failing loudly on an ambiguous match rather than picking one: the model cannot see
+    // Failing loudly on an ambiguous match, not picking one: the model cannot see
     // which occurrence it hit, so a silent choice would be a silent wrong edit.
     const occurrences = before.split(old_text).length - 1
     if (occurrences === 0) throw new Error(`old_text not found in ${file}`)
@@ -166,7 +166,7 @@ export function toolDefinitions(): ToolDefinition[] {
   }))
 }
 
-// Lives here rather than in the loop because it has to run wherever the tools run, and
+// Lives here instead of in the loop because it has to run wherever the tools run, and
 // both of these strings reach the model.
 export async function runTool(
   name: string,
@@ -179,7 +179,7 @@ export async function runTool(
   try {
     return { content: await tool.run(input, workspace), isError: false }
   } catch (err) {
-    // Returned to the model rather than thrown, so it can correct a bad path or an
+    // Returned to the model, not thrown, so it can correct a bad path or an
     // ambiguous edit itself. A tool that fails is a turn, not the end of the run.
     return { content: truncate(String(err)), isError: true }
   }

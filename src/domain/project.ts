@@ -20,7 +20,7 @@ export interface CreateProjectInput {
 export async function createProject(
   input: CreateProjectInput,
 ): Promise<ProjectRow> {
-  // Uppercased here so every caller gets it, not just the form. The key is built into
+  // Uppercased here so every caller gets it and not just the form. The key is built into
   // ticket names like REL-1 and into branch names, and cannot be changed later.
   const key = input.key.trim().toUpperCase()
 
@@ -92,8 +92,8 @@ export interface ProjectMember {
 }
 
 // Humans first, then agents, each alphabetically. The picker draws them under two
-// headings and relies on that order rather than sorting again.
-// An inactive agent is absent rather than greyed: it cannot be assigned to, so offering
+// headings and relies on that order, not sorting again.
+// An inactive agent is absent, not greyed: it cannot be assigned to, so offering
 // it and refusing would be worse than not offering it. The roster shows them instead.
 export async function listProjectMembers(
   projectId: number,
@@ -137,7 +137,7 @@ export interface UpdateProjectGithubInput {
   githubTokenRef: string
 }
 
-// Lead check lives here so the rule holds for the CLI and worker, not just forms.
+// Lead check lives here so the rule holds for the cli and worker, not just forms.
 // The key is not updatable: ticket numbers and branch names are built from it.
 export async function updateProjectGithub(
   input: UpdateProjectGithubInput,

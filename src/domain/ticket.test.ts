@@ -1,5 +1,8 @@
-// Ticket number allocation under concurrency, against a real database. The guarantee
-// lives in the row lock, not in anything visible from the calling code.
+// Number allocation under concurrency. The guarantee is the row lock.
+//
+// - More callers than pool connections, on purpose
+// - allSettled not all, cleanup needs a database nobody is writing to
+// - coalesce is what makes a partial update partial
 
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -13,8 +16,6 @@ import {
 } from '#/domain/ticket.ts'
 import type { ProjectRow, UserRow } from '#/shared/rows.ts'
 
-// More callers than the pool has connections, on purpose. The ones that queue
-// still have to read next_ticket_number after the earlier writers commit.
 const CONCURRENT = 40
 
 after(() => pool.end())
@@ -46,8 +47,6 @@ test('concurrent createTicket calls never reuse a number', async (t) => {
     await query('DELETE FROM "user" WHERE user_id = $1', [creator.user_id])
   })
 
-  // allSettled rather than all: on failure the cleanup below has to run against a
-  // database nobody is still writing to, or it races the calls that are in flight.
   const results = await Promise.allSettled(
     Array.from({ length: CONCURRENT }, (_, index) =>
       createTicket({
@@ -119,8 +118,6 @@ test('updateTicket changes only the fields it is given', async (t) => {
     status: 'In Review',
   })
 
-  // COALESCE is what makes a partial update partial. Passing only a status must not
-  // blank the title, the description or the priority.
   assert.equal(updated.status, 'In Review')
   assert.equal(updated.title, 'Original title')
   assert.equal(updated.description, 'Original description')

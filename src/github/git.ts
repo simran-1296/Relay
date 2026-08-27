@@ -1,4 +1,4 @@
-// Git commands as argv arrays, never a shell string: the branch name and commit message
+// git commands as argv arrays, never a shell string: the branch name and commit message
 // both carry ticket text the agent influenced. Where the commands run is the caller's
 // choice, so the same functions serve a host directory and a container.
 
@@ -35,7 +35,7 @@ export function hostGit(cwd: string): GitRunner {
   }
 }
 
-// Handed to git through GIT_CONFIG_* in the container's environment rather than on a
+// Handed to git through GIT_CONFIG_* in the container's environment and not on a
 // command line, so the token reaches no argv on either side of the boundary.
 export function authHeader(token: string): string {
   const basic = Buffer.from(`x-access-token:${token}`).toString('base64')
@@ -43,9 +43,9 @@ export function authHeader(token: string): string {
 }
 
 // Run after every clone rather than trusting the credential to have stayed out of the
-// file. A later change that set an authenticated remote URL would put the token here, and
+// file. A later change that set an authenticated remote url would put the token here, and
 // the agent can read the workspace.
-// The raw bytes, not git config --list: the parser discards comments, so a token left in
+// The raw bytes and not git config --list: the parser discards comments, so a token left in
 // one would be invisible to the check that exists to find it.
 export async function assertTokenAbsent(
   readGitConfig: () => Promise<string>,
@@ -57,13 +57,13 @@ export async function assertTokenAbsent(
   }
 }
 
-// Returns the commit the workspace was cloned at, which is what agent_run.base_sha
+// Returns the commit the workspace was cloned at, which agent_run.base_sha
 // records. Clones into the runner's own working directory, which already exists.
 export async function cloneRepo(
   workspace: Workspace,
   target: RepoTarget,
   // A review run clones the branch it is reviewing, so the files on disk are the ones the
-  // diff proposes rather than the ones it replaces.
+  // diff proposes instead of the ones it replaces.
   branch: string = target.defaultBranch,
 ): Promise<string> {
   const url = `https://github.com/${target.owner}/${target.repo}.git`
@@ -72,7 +72,7 @@ export async function cloneRepo(
   return workspace.git(['rev-parse', 'HEAD'])
 }
 
-// agent/REL-9-fix-the-board-header. // Number first so the branch identifies its ticket.
+// agent/REL-9-fix-the-board-header, number first so the branch identifies its ticket
 export function branchName(
   projectKey: string,
   ticketNumber: number,

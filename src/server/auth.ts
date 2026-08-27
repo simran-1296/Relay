@@ -32,7 +32,7 @@ function startSession(userId: number) {
 }
 
 // Route guards run on the client as well as the server, so reaching the cookie has to
-// go through a server function rather than being called directly.
+// go through a server function instead of being called directly.
 export const getSessionUser = createServerFn().handler(() => readSessionUser())
 
 export const logIn = createServerFn({ method: 'POST' })

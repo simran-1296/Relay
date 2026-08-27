@@ -1,6 +1,6 @@
-// Covers the rules the domain owns rather than borrows from the database: key
-// normalisation, the creator's lead membership, and who is allowed to change
-// a project.
+// Rules the domain owns, not the ones it borrows from the database.
+//
+// - Keys normalized before the insert, which is what lets the unique constraint see a clash
 
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -132,8 +132,6 @@ test('two projects cannot share a key', async (t) => {
   const key = `dup${user.user_id}`
   await createProject({ name: 'First', key, createdBy: user.user_id })
 
-  // Case-insensitively the same key, which is the point: normalising before the insert
-  // is what lets the unique constraint see them as a clash at all.
   await assert.rejects(() =>
     createProject({
       name: 'Second',

@@ -49,7 +49,7 @@ interface RunContext {
   github_token_ref: string
 }
 
-// One query rather than five, because every field is needed before anything starts and a
+// One query instead of five, because every field is needed before anything starts and a
 // run that is missing its repository should fail before it clones anything.
 async function context(runId: number): Promise<RunContext> {
   return queryOne<RunContext>(
@@ -92,8 +92,7 @@ export async function executeRun(runId: number): Promise<void> {
   const event = (type: 'status_change' | 'error', payload: unknown) =>
     appendRunEvent({ runId, eventType: type, payload })
 
-  // One statement, because being alive and being asked to stop are both facts about this
-  // instant and the reaper reads the first of them.
+  // One statement, since liveness and the cancellation flag describe the same instant.
   const beat = async () => {
     const [row] = await query<{ cancel_requested_at: Date | null }>(
       'UPDATE agent_run SET heartbeat_at = now() WHERE run_id = $1 RETURNING cancel_requested_at',
@@ -117,9 +116,8 @@ export async function executeRun(runId: number): Promise<void> {
     // run and then be unable to say what it cost.
     const rates = ratesFor(ctx.model_name)
 
-    // A review run reads one diff and changes nothing. It is the same pipeline: same
-    // claim, same sandbox, same guardrails, same event log. What differs is what it is
-    // given, and that it commits nothing at the end.
+    // A review run takes the same path as a writing one. What differs is that it is given a
+    // diff and commits nothing.
     const review = ctx.trigger === 'review'
     const reviewed = review ? await reviewTargetFor(ctx.ticket_id) : null
     if (review && !reviewed?.pr_number) {
@@ -130,7 +128,7 @@ export async function executeRun(runId: number): Promise<void> {
         ? ''
         : await fetchPullRequestDiff(target, reviewed.pr_number)
 
-    // Started inside the try, so a machine with no Docker daemon fails the run with a
+    // Started inside the try, so a machine with no docker daemon fails the run with a
     // reason on the row instead of leaving it Running for the reaper to find.
     sandbox = await startSandbox(runId, target)
 
@@ -142,8 +140,7 @@ export async function executeRun(runId: number): Promise<void> {
     const baseSha = await cloneRepo(sandbox, target, branch)
     if (!review) await createBranch(sandbox.git, branch)
 
-    // From here until the push the container holds no network at all, so every moment at
-    // which the agent acts is a moment nothing is reachable from inside it.
+    // No network from here until the push, so nothing is reachable while the agent acts
     await sandbox.detachNetwork()
     await sandbox.assertOffline()
 
@@ -177,15 +174,11 @@ export async function executeRun(runId: number): Promise<void> {
       },
     })
 
-    // The last turn is the longest gap with nothing recorded, and the push and the pull
-    // request follow it, so the run says it is alive once more before that tail begins.
+    // Push and pull request both follow the last turn, so beat once more before them
     await beat()
 
-    // A cancelled run stops where it stopped: nothing is committed and no pull request
-    // opens, because a person asked it to stop and a pull request arriving afterwards
-    // would be a surprise.
-    // TODO: the files it wrote go with the container. pushing the branch without opening
-    // a pull request would keep them, but nothing would show it until the run screens
+    // A cancelled run commits nothing and opens no pull request, so whatever it wrote
+    // goes with the container..
     const cancelled = result.outcome === 'Cancelled'
 
     const committed =
@@ -203,7 +196,7 @@ export async function executeRun(runId: number): Promise<void> {
     // The loop only knows the model stopped talking. Whether the ticket was done is
     // something only the agent can say, and a run that wrote nothing did not do it
     // whatever it says. A run that cannot state its own outcome is not counted as one:
-    // that is a distinct value rather than a silent pass, so it stays visible.
+    // that is a distinct value instead of a silent pass, so it stays visible.
     const said = ending(result.finalText)
     const agentReason =
       said === 'blocked'
@@ -217,7 +210,7 @@ export async function executeRun(runId: number): Promise<void> {
     const outcome =
       result.outcome === 'Succeeded' && agentReason ? 'Failed' : result.outcome
 
-    // A reason belongs only on a Failed row, which the CHECK constraint also says. Without
+    // A reason belongs only on a Failed row, which the check constraint also says. Without
     // this a cancelled run would carry no_completion_marker and be refused by the database.
     const failureReason =
       outcome === 'Failed' ? (result.failureReason ?? agentReason) : null
@@ -235,7 +228,7 @@ export async function executeRun(runId: number): Promise<void> {
       })
     }
 
-    // Summed from the turn events rather than from result.usage, which holds the largest
+    // Summed from the turn events and not from result.usage, which holds the largest
     // single prompt because that is what the budget weighs.
     const billed = await runBillingUsage(runId)
 
@@ -268,7 +261,7 @@ export async function executeRun(runId: number): Promise<void> {
     )
     await event('status_change', { to: outcome, said, committed })
 
-    // The review goes where the work is, not only where the run is. Nothing acts on it:
+    // The review goes where the work is, not only where the run is. Nothing acts on it,
     // the writer never sees it, no state moves, and the human decides what it is worth.
     const reviewUrl =
       review && outcome === 'Succeeded' && reviewed?.pr_number
@@ -289,7 +282,7 @@ export async function executeRun(runId: number): Promise<void> {
             ? 'The review was not posted.'
             : 'No files changed, so no pull request was opened.'
 
-    // The event log is the dataset; this is the half a person reads on the ticket.
+    // Event log is the dataset, and this is the half a person reads on the ticket
     await addComment({
       ticketId: ctx.ticket_id,
       authorId: ctx.agent_id,
@@ -297,8 +290,8 @@ export async function executeRun(runId: number): Promise<void> {
     })
   } catch (err) {
     // A run that threw is Failed with a reason, never left Running. Nothing retries it.
-    // TODO: only covers a throw. kill the process mid-run and the row stays Running,
-    // and CN5 then refuses every later run on that ticket. needs the heartbeat reaper
+    // This only covers a throw. Kill the process mid-run and the row stays Running until the
+    // reaper marks it worker_lost, which is what frees the ticket for a later run
     const summary = err instanceof Error ? err.message : String(err)
     await event('error', { message: summary })
     await query(
@@ -317,7 +310,7 @@ export async function executeRun(runId: number): Promise<void> {
     try {
       await sandbox?.destroy()
     } catch {
-      // Throwing here would replace whatever the run actually failed on. A container that
+      // Throwing here would replace whatever the run failed on. A container that
       // outlives its run is what the janitor is for.
     }
   }

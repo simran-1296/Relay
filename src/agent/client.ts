@@ -1,5 +1,5 @@
-// The loop talks to this rather than to the Anthropic SDK, so tests replay a recorded
-// transcript instead of calling the API. Shapes mirror the Messages API closely enough
+// The loop talks to this and not to the anthropic sdk, so tests replay a recorded
+// transcript instead of calling the api. Shapes mirror the messages api closely enough
 // that the real client is a thin adapter.
 
 export interface Usage {
@@ -35,7 +35,7 @@ export interface ToolDefinition {
 export interface ModelRequest {
   model: string
   // Two halves so the adapter can put the cache breakpoint between them. Everything in
-  // system is identical run to run; systemPerRun carries the branch and never caches.
+  // system is identical run to run, and systemPerRun carries the branch, which never caches.
   system: string
   systemPerRun: string
   messages: ConversationMessage[]
@@ -43,8 +43,8 @@ export interface ModelRequest {
 }
 
 export interface ModelResponse {
-  // Left as a string rather than a union: the loop branches exhaustively and fails on
-  // anything it does not recognise, so a new reason from the API must not be silently
+  // Left as a string instead of a union: the loop branches exhaustively and fails on
+  // anything it does not recognize, so a new reason from the api must not be silently
   // swallowed by a type that cannot express it.
   stopReason: string
   text: string

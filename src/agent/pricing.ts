@@ -1,5 +1,5 @@
-// Token prices and all the maths behind agent_run.cost_estimate (US dollars
-// per million tokens) checked Anthropic's publisheď costs
+// Token prices and all the maths behind agent_run.cost_estimate (us dollars
+// per million tokens) checked anthropic's published costs
 
 export interface Rates {
   input: number
@@ -33,7 +33,7 @@ export interface BillingUsage {
   cache_creation_input_tokens: number
 }
 
-// Takes the summed up usage of a run's turns, not from run row
+// Takes the summed up usage of a run's turns, not from the run row
 export function costOf(rates: Rates, usage: BillingUsage): number {
   const dollars =
     (usage.input_tokens * rates.input +

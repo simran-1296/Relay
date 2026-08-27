@@ -1,4 +1,8 @@
-// The arithmetic behind the one figure in the coding sheet that is money.
+// The one figure in the coding sheet that is money.
+//
+// - Unknown model throws, a confident 0.0000 is worse
+// - Cache reads asserted by direction, swapped rates still look plausible
+// - numeric(10,4), so rounding lives here not in the database
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -19,8 +23,7 @@ test('a dated snapshot is priced as its family', () => {
   )
 })
 
-test('a model with no published rate throws rather than costing nothing', () => {
-  // The failure this replaces was a confident 0.0000 in a column the evaluation reads.
+test('a model with no published rate throws instead of costing nothing', () => {
   assert.throws(() => ratesFor('claude-something-6'), /no token rates/)
 })
 
@@ -41,8 +44,6 @@ test('a cache read costs a tenth of a fresh input token, and a write more than o
     cache_creation_input_tokens: million,
   })
 
-  // Swapping the two rates would still produce a plausible-looking number, which is what
-  // makes it worth asserting the direction rather than only the totals.
   assert.equal(read, fresh / 10)
   assert.ok(written > fresh)
 })
@@ -56,8 +57,6 @@ test('Haiku costs half what Sonnet does for the same tokens', () => {
 })
 
 test('the figure is rounded to what the column can hold', () => {
-  // cost_estimate is numeric(10,4), so anything finer is lost on the way in and the
-  // rounding belongs here rather than in the database.
   const cost = costOf(ratesFor('claude-sonnet-5'), {
     ...NOTHING,
     input_tokens: 1,

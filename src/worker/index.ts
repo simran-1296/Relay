@@ -1,5 +1,5 @@
 // Polls for queued runs, claims one at a time and executes it. Several of these can run
-// at once: the claim is what keeps them off each other, not anything in this file.
+// at once: the claim is what keeps them off each other instead of anything in this file.
 
 import { hostname } from 'node:os'
 
@@ -19,12 +19,9 @@ if (!process.env.DATABASE_URL) {
 const IDLE_MS = 2000
 const workerId = `${hostname()}-${process.pid}`
 
-// The heartbeat lands at turn boundaries, so this has to clear the longest gap between
-// two of them. The longest yet recorded is 7.04s, and a run's opening, before any turn
-// exists, is now about 5s. Sixty is roughly eight times the worst observed silence.
-// The two mistakes are not equal: too long only delays a stuck ticket, while too short
-// terminates a healthy run, destroys the container under it and writes a worker_lost that
-// the evaluation would read as a real failure.
+// Must clear the longest gap between heartbeats, which is one whole turn. The longest
+// recorded is 7.04s, so 60 is generous.. too short terminates a live run and records
+// a false worker_lost.
 const STALE_AFTER_SECONDS = 60
 
 // Finishes the run in hand before exiting. Killing a worker mid-run leaves the row
@@ -36,10 +33,8 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
-// A killed worker runs no cleanup, so its container is still here. Only runs that have
-// reached a terminal state are removed, because a Running one may belong to a live worker.
-// This is the single owner of container removal: the reaper below only moves rows, so no
-// container has two things entitled to delete it.
+// A killed worker runs no cleanup, so its container survives. Only finished runs are
+// removed: a Running one may belong to a live worker. Nothing else deletes a container.
 async function removeFinishedContainers() {
   for (const runId of await finishedRunIds(await labelledRunIds())) {
     await destroySandbox(runId)
@@ -51,8 +46,8 @@ await removeFinishedContainers()
 console.log(`worker ${workerId} polling`)
 
 while (!shutdown.signal.aborted) {
-  // Only ever between runs: a worker executing one is inside executeRun and not here, so a
-  // busy worker never reaps and an idle one reaps for it.
+  // Only ever between runs. A busy worker is inside executeRun and never gets here, so an
+  // idle one does the reaping for it.
   const lost = await reapStalledRuns(STALE_AFTER_SECONDS)
   if (lost.length > 0) {
     console.log(`worker_lost: ${lost.join(', ')}`)

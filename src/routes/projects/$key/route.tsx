@@ -2,7 +2,7 @@ import { Link, Outlet, createFileRoute, notFound } from '@tanstack/react-router'
 
 import { loadProject } from '#/server/projects.ts'
 
-// The key is resolved once here rather than in each page, so two screens cannot
+// The key is resolved once here and not in each page, so two screens cannot
 // disagree about whether a project exists.
 export const Route = createFileRoute('/projects/$key')({
   component: ProjectLayout,
@@ -24,7 +24,6 @@ function ProjectLayout() {
         <p className="text-sm text-neutral-600">
           <span className="font-mono">{project.key}</span> {project.name}
         </p>
-        {/* Agents belongs in this bar too, and appears when that screen lands. */}
         <nav className="mt-3 flex gap-4 pb-2 text-sm font-medium">
           <Link
             to="/projects/$key/board"

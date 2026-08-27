@@ -1,4 +1,4 @@
-// Comments on a ticket. Agent activity posts here as ordinary comments, not through a
+// Comments on a ticket. Agent activity posts here as ordinary comments instead of through a
 // channel of its own.
 
 import { query, queryOne } from '#/db/pool.ts'

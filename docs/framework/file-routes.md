@@ -65,7 +65,7 @@ run screens poll every five seconds and clear the timer on unmount.
 <Link to="/projects/$key/tickets/$number" params={{ key, number: String(n) }}>
 ```
 
-## Two things that will trip you
+## Easy to get wrong
 
 **Adding a route file is not enough.** Run `npm run generate-routes`, or the route exists on
 disk and nowhere else.
@@ -76,8 +76,6 @@ vitest and testing-library instead, as `src/components/RunPanel.test.tsx` does.
 
 ## Where to look
 
-|                                                |                                        |
-| ---------------------------------------------- | -------------------------------------- |
-| `src/routes/projects/$key/board.tsx`           | Loader, polling, links                 |
-| `src/routes/projects/$key/tickets/$number.tsx` | Parameters, writes, invalidate         |
-| `src/routes/projects/$key/runs/$runId.tsx`     | Numeric parameter, conditional polling |
+- `src/routes/projects/$key/board.tsx` for a loader, polling and links.
+- `src/routes/projects/$key/tickets/$number.tsx` for parameters, writes and invalidate.
+- `src/routes/projects/$key/runs/$runId.tsx` for a numeric parameter and polling that stops.

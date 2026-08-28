@@ -62,7 +62,7 @@ if you made a decision a reader would otherwise question, and say why rather
 than what. Never a fifth.
 
 No inline comments. No comments above functions. No comment that restates
-the line below it. If something genuinely needs explaining, the fourth
+the line below it. If something really needs explaining, the fourth
 header line is the only place it goes.
 
 On a file you did not create: do not add a header, do not edit the existing

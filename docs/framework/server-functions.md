@@ -59,8 +59,6 @@ does not, and the compiler will refuse it: summarise it into a string on the ser
 
 ## Where to look
 
-|                              |                                                        |
-| ---------------------------- | ------------------------------------------------------ |
-| `src/server/tickets.ts`      | Reads, writes, and the membership check pattern        |
-| `src/server/runs.ts`         | Guarding by project, and summarising a `jsonb` payload |
-| `src/server/current-user.ts` | `requireSessionUser`                                   |
+- `src/server/tickets.ts` for reads, writes and the membership check.
+- `src/server/runs.ts` for guarding by project, and summarising a `jsonb` payload.
+- `src/server/current-user.ts` for `requireSessionUser`.

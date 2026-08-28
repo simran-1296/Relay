@@ -31,6 +31,20 @@ async function main() {
     [sonny.user_id],
   )
 
+  // Same settings as Sonny, down to the token budget, so the only thing separating them
+  // is which one a ticket went to. Two agents on one model is what the concurrent arm
+  // needs, since Sonny and Hai together would vary the model and the concurrency at once.
+  const sonic = await queryOne<UserRow>(
+    `INSERT INTO "user" (username, email, display_name, user_type)
+     VALUES ('sonic', 'sonic@relay.local', 'Sonic', 'agent')
+     RETURNING *`,
+  )
+  await query(
+    `INSERT INTO agent_profile (user_id, model_name, system_prompt, max_turns, token_budget)
+     VALUES ($1, 'claude-sonnet-5', 'You are Sonic, an engineering peer working through Relay tickets.', 20, 30000)`,
+    [sonic.user_id],
+  )
+
   const hai = await queryOne<UserRow>(
     `INSERT INTO "user" (username, email, display_name, user_type)
      VALUES ('hai', 'hai@relay.local', 'Hai', 'agent')
@@ -70,8 +84,14 @@ async function main() {
   // Archivist needs one despite being inactive or the roster has nothing to show either.
   await query(
     `INSERT INTO project_membership (project_id, user_id, role)
-     VALUES ($1, $2, 'member'), ($1, $3, 'member'), ($1, $4, 'member')`,
-    [project.project_id, sonny.user_id, hai.user_id, archivist.user_id],
+     VALUES ($1, $2, 'member'), ($1, $3, 'member'), ($1, $4, 'member'), ($1, $5, 'member')`,
+    [
+      project.project_id,
+      sonny.user_id,
+      sonic.user_id,
+      hai.user_id,
+      archivist.user_id,
+    ],
   )
 
   const tickets = [

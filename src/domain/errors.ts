@@ -8,3 +8,7 @@ export class InvalidTicket extends Error {}
 // One-active-run index refusing a second run on a ticket. Separate from NotAllowed
 // because it is a conflict, not a permission problem, and the picker shows it as a state.
 export class RunAlreadyActive extends Error {}
+
+// The username or email unique constraint refusing a registration. Named so the web
+// layer can show one message instead of the raw constraint violation.
+export class DuplicateAccount extends Error {}

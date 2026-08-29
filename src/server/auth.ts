@@ -16,6 +16,7 @@ import {
   registerUser,
   verifyCredentials,
 } from '#/domain/auth.ts'
+import { DuplicateAccount } from '#/domain/errors.ts'
 import { COOKIE_NAME, readSessionUser } from '#/server/current-user.ts'
 
 function startSession(userId: number) {
@@ -56,9 +57,10 @@ export const register = createServerFn({ method: 'POST' })
       const user = await registerUser(data)
       await startSession(user.user_id)
       return { error: null }
-    } catch {
-      // Almost always the unique constraint on username or email. Saying which one
-      // clashed would confirm that an account exists, so the message covers both.
+    } catch (err) {
+      if (!(err instanceof DuplicateAccount)) throw err
+      // Saying which field clashed would confirm that an account exists, so the
+      // message covers both.
       return { error: 'That username or email is already taken.' }
     }
   })

@@ -4,6 +4,7 @@
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
 
 import { query, queryOne } from '#/db/pool.ts'
+import { DuplicateAccount } from '#/domain/errors.ts'
 import type { UserRow } from '#/shared/rows.ts'
 
 export const SESSION_DAYS = 30
@@ -52,13 +53,27 @@ export interface RegisterInput {
 
 export async function registerUser(input: RegisterInput): Promise<UserRow> {
   const passwordHash = await hashPassword(input.password)
-  // A duplicate username or email surfaces as a raw unique violation, the form does not
-  // say which field clashed..
-  return queryOne<UserRow>(
-    `INSERT INTO "user" (username, email, display_name, user_type, password_hash)
-     VALUES ($1, $2, $3, 'human', $4)
-     RETURNING *`,
-    [input.username, input.email, input.username, passwordHash],
+  try {
+    return await queryOne<UserRow>(
+      `INSERT INTO "user" (username, email, display_name, user_type, password_hash)
+       VALUES ($1, $2, $3, 'human', $4)
+       RETURNING *`,
+      [input.username, input.email, input.username, passwordHash],
+    )
+  } catch (err) {
+    if (isUniqueViolation(err)) {
+      throw new DuplicateAccount('username or email is already taken')
+    }
+    throw err
+  }
+}
+
+function isUniqueViolation(err: unknown): boolean {
+  return (
+    typeof err === 'object' &&
+    err !== null &&
+    'code' in err &&
+    err.code === '23505'
   )
 }
 

@@ -72,11 +72,14 @@ export async function cloneRepo(
   return workspace.git(['rev-parse', 'HEAD'])
 }
 
-// agent/REL-9-fix-the-board-header, number first so the branch identifies its ticket
+// agent/REL-9-r420-fix-the-board-header, number first so the branch identifies its ticket.
+// The run id is in there because a ticket can be worked more than once and the remote keeps
+// every branch, so a name built from the ticket alone gets rejected on the second push.
 export function branchName(
   projectKey: string,
   ticketNumber: number,
   title: string,
+  runId: number,
 ): string {
   const slug = title
     .toLowerCase()
@@ -84,7 +87,7 @@ export function branchName(
     .replace(/^-+|-+$/g, '')
     .slice(0, 50)
     .replace(/-+$/, '')
-  return `agent/${projectKey}-${ticketNumber}${slug ? `-${slug}` : ''}`
+  return `agent/${projectKey}-${ticketNumber}-r${runId}${slug ? `-${slug}` : ''}`
 }
 
 export async function createBranch(

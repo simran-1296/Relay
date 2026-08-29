@@ -1,6 +1,7 @@
 // Branch naming and the local half of git, throwaway repo. Clone and push need the network.
 //
 // - Titles are free text, anything outside a-z0-9 collapsed not escaped
+// - Same ticket twice has to give two names or the second push is rejected
 // - No edits means no empty commit and no diffless pull request
 // - Token check reads raw bytes, git's parser drops comments and would miss one there
 
@@ -32,28 +33,36 @@ async function repo(t: { after: (fn: () => Promise<unknown>) => void }) {
   return dir
 }
 
-test('a branch name carries the ticket and a slug of its title', () => {
+test('a branch name carries the ticket, the run and a slug of its title', () => {
   assert.equal(
-    branchName('REL', 9, 'Fix the board header spacing'),
-    'agent/REL-9-fix-the-board-header-spacing',
+    branchName('REL', 9, 'Fix the board header spacing', 420),
+    'agent/REL-9-r420-fix-the-board-header-spacing',
   )
 })
 
 test('punctuation and case never reach the branch name', () => {
   assert.equal(
-    branchName('REL', 12, "Don't break the picker!! (again)"),
-    'agent/REL-12-don-t-break-the-picker-again',
+    branchName('REL', 12, "Don't break the picker!! (again)", 7),
+    'agent/REL-12-r7-don-t-break-the-picker-again',
   )
 })
 
 test('a long title is truncated without leaving a trailing hyphen', () => {
-  const branch = branchName('REL', 3, 'a'.repeat(20) + ' ' + 'b'.repeat(60))
-  assert.ok(branch.length <= 'agent/REL-3-'.length + 50)
+  const branch = branchName('REL', 3, 'a'.repeat(20) + ' ' + 'b'.repeat(60), 5)
+  assert.ok(branch.length <= 'agent/REL-3-r5-'.length + 50)
   assert.ok(!branch.endsWith('-'))
 })
 
 test('a title with nothing usable still gives a valid branch', () => {
-  assert.equal(branchName('REL', 7, '!!!'), 'agent/REL-7')
+  assert.equal(branchName('REL', 7, '!!!', 88), 'agent/REL-7-r88')
+})
+
+test('the same ticket run twice gives two different branch names', () => {
+  const title = 'Order tickets in a board column by priority'
+  assert.notEqual(
+    branchName('REL', 18, title, 837),
+    branchName('REL', 18, title, 852),
+  )
 })
 
 test('committing with nothing staged reports false and writes no commit', async (t) => {

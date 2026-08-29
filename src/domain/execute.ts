@@ -137,7 +137,7 @@ export async function executeRun(runId: number): Promise<void> {
     const reviewedBranch = reviewed?.branch_name ?? undefined
     const branch =
       reviewedBranch ??
-      branchName(ctx.project_key, ctx.ticket_number, ctx.title)
+      branchName(ctx.project_key, ctx.ticket_number, ctx.title, runId)
     const baseSha = await cloneRepo(sandbox, target, reviewedBranch)
     if (!review) await createBranch(sandbox.git, branch)
 

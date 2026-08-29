@@ -8,3 +8,7 @@ export class InvalidTicket extends Error {}
 // One-active-run index refusing a second run on a ticket. Separate from NotAllowed
 // because it is a conflict, not a permission problem, and the picker shows it as a state.
 export class RunAlreadyActive extends Error {}
+
+// An agent whose profile is switched off. Separate from NotAllowed because the assigner
+// may well be allowed to assign, the agent itself is simply not available.
+export class InactiveAgent extends Error {}

@@ -60,7 +60,7 @@ while (!shutdown.signal.aborted) {
     continue
   }
 
-  console.log(`run ${run.run_id} claimed`)
+  console.log(`run ${run.run_id} claimed by ${workerId}`)
   try {
     await executeRun(run.run_id)
   } catch (err) {

@@ -11,7 +11,9 @@ import {
   listProjectsForUser,
   updateProjectGithub,
 } from '#/domain/project.ts'
+import { checkGithubConnection } from '#/github/connection.ts'
 import { requireSessionUser } from '#/server/current-user.ts'
+import { requiredEnv } from '#/shared/env.ts'
 
 export const listProjects = createServerFn().handler(async () => {
   const user = await requireSessionUser()
@@ -86,4 +88,32 @@ export const saveProjectGithub = createServerFn({ method: 'POST' })
       setResponseStatus(403)
       return { error: 'Only a project lead can change these.' }
     }
+  })
+
+export const testProjectGithub = createServerFn()
+  .validator((key: string) => key)
+  .handler(async ({ data: key }) => {
+    const user = await requireSessionUser()
+    const project = await getProjectForUser(key, user.user_id)
+    if (!project) throw new NotAllowed(`user ${user.user_id} cannot reach project ${key}`)
+
+    if (!project.github_owner || !project.github_repo) {
+      return { ok: false, message: 'Set an owner and repository before testing.' }
+    }
+
+    let token: string
+    try {
+      token = requiredEnv(project.github_token_ref)
+    } catch {
+      return {
+        ok: false,
+        message: `The ${project.github_token_ref} environment variable is not set.`,
+      }
+    }
+
+    return checkGithubConnection({
+      owner: project.github_owner,
+      repo: project.github_repo,
+      token,
+    })
   })

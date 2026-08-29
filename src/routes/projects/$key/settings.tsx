@@ -2,7 +2,7 @@ import { createFileRoute, useLoaderData } from '@tanstack/react-router'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 
-import { saveProjectGithub } from '#/server/projects.ts'
+import { saveProjectGithub, testProjectGithub } from '#/server/projects.ts'
 
 export const Route = createFileRoute('/projects/$key/settings')({
   component: Settings,
@@ -12,7 +12,20 @@ function Settings() {
   const project = useLoaderData({ from: '/projects/$key' })
   const [saved, setSaved] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+  const [testing, setTesting] = useState(false)
+  const [testResult, setTestResult] = useState<{
+    ok: boolean
+    message: string
+  } | null>(null)
   const isLead = project.role === 'lead'
+
+  async function handleTest() {
+    setTesting(true)
+    setTestResult(null)
+    const result = await testProjectGithub({ data: project.key })
+    setTestResult(result)
+    setTesting(false)
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()

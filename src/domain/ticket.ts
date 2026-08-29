@@ -3,7 +3,7 @@
 
 import type { PoolClient } from 'pg'
 import { pool, query } from '#/db/pool.ts'
-import { InvalidTicket } from '#/domain/errors.ts'
+import { AgentInactive, InvalidTicket } from '#/domain/errors.ts'
 import { createRunForAssignment } from '#/domain/run.ts'
 import type { AgentRunRow, TicketRow } from '#/shared/rows.ts'
 import type { TicketPriority, TicketStatus, UserType } from '#/shared/values.ts'
@@ -34,13 +34,21 @@ async function runForAssignee(
   assigneeId: number | null,
 ): Promise<AgentRunRow | null> {
   if (assigneeId === null) return null
-  const { rows } = await client.query<{ user_type: UserType }>(
-    'SELECT user_type FROM "user" WHERE user_id = $1',
+  const { rows } = await client.query<{
+    user_type: UserType
+    is_active: boolean | null
+  }>(
+    `SELECT u.user_type, p.is_active
+     FROM "user" u
+     LEFT JOIN agent_profile p ON p.user_id = u.user_id
+     WHERE u.user_id = $1`,
     [assigneeId],
   )
   const assignee = rows[0]
   if (!assignee) throw new Error(`user ${assigneeId} not found`)
   if (assignee.user_type !== 'agent') return null
+  if (!assignee.is_active)
+    throw new AgentInactive(`agent ${assigneeId} is not active`)
   return createRunForAssignment(client, ticketId, assigneeId)
 }
 

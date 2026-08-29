@@ -17,6 +17,7 @@ import {
   appendRunEvent,
   createRunForAssignment,
   listRunEvents,
+  requestRunCancellation,
 } from '#/domain/run.ts'
 import { assignTicket, createTicket } from '#/domain/ticket.ts'
 import type { ProjectRow, UserRow } from '#/shared/rows.ts'
@@ -191,6 +192,46 @@ test('concurrent appends give every event its own seq', async (t) => {
     events.map((event) => event.seq),
     Array.from({ length: 12 }, (_, index) => index + 1),
   )
+})
+
+test('cancelling a queued run ends it as Cancelled straight away', async (t) => {
+  const { agent, ticket } = await fixture(t)
+  const { run } = await assignTicket(ticket.ticket_id, agent.user_id)
+  assert.ok(run)
+  assert.equal(run.status, 'Queued')
+
+  await requestRunCancellation(run.run_id)
+
+  const [after] = await query<{ status: string; finished_at: Date | null }>(
+    'SELECT status, finished_at FROM agent_run WHERE run_id = $1',
+    [run.run_id],
+  )
+  assert.equal(after?.status, 'Cancelled')
+  assert.ok(after?.finished_at)
+})
+
+test('cancelling a running run asks it to stop instead of ending it now', async (t) => {
+  const { agent, ticket } = await fixture(t)
+  const { run } = await assignTicket(ticket.ticket_id, agent.user_id)
+  assert.ok(run)
+  await query(
+    `UPDATE agent_run SET status = 'Running', started_at = now() WHERE run_id = $1`,
+    [run.run_id],
+  )
+
+  await requestRunCancellation(run.run_id)
+
+  const [after] = await query<{
+    status: string
+    finished_at: Date | null
+    cancel_requested_at: Date | null
+  }>(
+    'SELECT status, finished_at, cancel_requested_at FROM agent_run WHERE run_id = $1',
+    [run.run_id],
+  )
+  assert.equal(after?.status, 'Running')
+  assert.equal(after?.finished_at, null)
+  assert.ok(after?.cancel_requested_at)
 })
 
 test('the payload comes back as the object that went in', async (t) => {

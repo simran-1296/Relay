@@ -251,12 +251,18 @@ export async function reapStalledRuns(staleSeconds: number): Promise<number[]> {
   return rows.map((row) => row.run_id)
 }
 
-// Cancelling is Running with this column set. The run stops itself at its next turn
-// boundary, so nothing here changes status.
+// Cancelling a Running run is this column set: the run stops itself at its next turn
+// boundary, so nothing here changes status. A Queued run has no worker watching that
+// column, so it is ended outright, with a finish time, instead of left to wait for one.
 export async function requestRunCancellation(runId: number): Promise<void> {
   await query(
     `UPDATE agent_run SET cancel_requested_at = now()
      WHERE run_id = $1 AND status = 'Running' AND cancel_requested_at IS NULL`,
+    [runId],
+  )
+  await query(
+    `UPDATE agent_run SET status = 'Cancelled', finished_at = now()
+     WHERE run_id = $1 AND status = 'Queued'`,
     [runId],
   )
 }

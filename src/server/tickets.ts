@@ -5,7 +5,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { setResponseStatus } from '@tanstack/react-start/server'
 
 import { addComment, listComments } from '#/domain/comment.ts'
-import { InvalidTicket, NotAllowed, RunAlreadyActive } from '#/domain/errors.ts'
+import { AgentInactive, InvalidTicket, NotAllowed, RunAlreadyActive } from '#/domain/errors.ts'
 import { getProjectForUser, listProjectMembers } from '#/domain/project.ts'
 import {
   activeRunForTicket,
@@ -161,6 +161,10 @@ export const setAssignee = createServerFn({ method: 'POST' })
       if (err instanceof RunAlreadyActive) {
         setResponseStatus(409)
         return { error: 'That ticket already has a run in progress.' }
+      }
+      if (err instanceof AgentInactive) {
+        setResponseStatus(422)
+        return { error: 'That agent is inactive and cannot be assigned to.' }
       }
       if (!(err instanceof NotAllowed)) throw err
       setResponseStatus(403)

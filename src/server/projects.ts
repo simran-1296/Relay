@@ -4,7 +4,7 @@
 import { createServerFn } from '@tanstack/react-start'
 import { setResponseStatus } from '@tanstack/react-start/server'
 
-import { NotAllowed } from '#/domain/errors.ts'
+import { InvalidProject, NotAllowed } from '#/domain/errors.ts'
 import {
   createProject,
   getProjectForUser,
@@ -49,8 +49,11 @@ export const addProject = createServerFn({ method: 'POST' })
         createdBy: user.user_id,
       })
       return { key: project.key, error: null }
-    } catch {
-      // The only constraint someone can trip from this form is the unique key, and
+    } catch (err) {
+      if (err instanceof InvalidProject) {
+        return { key: null, error: err.message }
+      }
+      // The only other constraint someone can trip from this form is the unique key, and
       // unlike an account name there is nothing to be learned from saying so.
       return {
         key: null,

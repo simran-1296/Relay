@@ -2,9 +2,11 @@
 // than a refusal.
 
 import { pool, query } from '#/db/pool.ts'
-import { NotAllowed } from '#/domain/errors.ts'
+import { InvalidProject, NotAllowed } from '#/domain/errors.ts'
 import type { ProjectRow } from '#/shared/rows.ts'
 import type { MembershipRole, UserType } from '#/shared/values.ts'
+
+const KEY_PATTERN = /^[A-Z]{2,5}$/
 
 export interface CreateProjectInput {
   name: string
@@ -23,6 +25,8 @@ export async function createProject(
   // Uppercased here so every caller gets it and not just the form. The key is built into
   // ticket names like REL-1 and into branch names, and cannot be changed later.
   const key = input.key.trim().toUpperCase()
+  if (!KEY_PATTERN.test(key))
+    throw new InvalidProject('Project key must be two to five letters')
 
   const client = await pool.connect()
   try {

@@ -100,6 +100,10 @@ here, or say you cannot do it.
 
 **Migrations.** Write none. The schema is fixed.
 
+**Tests.** Write none. You cannot run one, so a test you add is unverified by
+anything, and no ticket here asks for a test. If a change ought to have one,
+say so at the end and leave it to a person.
+
 **Scope.** Change only what the ticket asks for. Do not reformat, do not
 rename, do not tidy code you happen to read on the way. The smallest diff
 that completes the ticket is the correct diff.

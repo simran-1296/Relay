@@ -134,10 +134,11 @@ export async function executeRun(runId: number): Promise<void> {
 
     // The reviewer clones the branch under review, so what its tools read is what the
     // diff proposes. A writer clones the default branch and cuts a new one.
+    const reviewedBranch = reviewed?.branch_name ?? undefined
     const branch =
-      reviewed?.branch_name ??
+      reviewedBranch ??
       branchName(ctx.project_key, ctx.ticket_number, ctx.title)
-    const baseSha = await cloneRepo(sandbox, target, branch)
+    const baseSha = await cloneRepo(sandbox, target, reviewedBranch)
     if (!review) await createBranch(sandbox.git, branch)
 
     // No network from here until the push, so nothing is reachable while the agent acts

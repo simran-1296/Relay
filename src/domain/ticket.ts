@@ -196,11 +196,31 @@ export interface TicketWithAssignee extends TicketRow {
   assignee_user_type: UserType | null
 }
 
+// The board card never shows description, so it is left out here rather than pulled
+// with t.* and thrown away, which was the cost that grew with every ticket in a project.
+export type BoardTicket = Omit<TicketWithAssignee, 'description'>
+
 export async function listTickets(
   projectId: number,
 ): Promise<TicketWithAssignee[]> {
   return query<TicketWithAssignee>(
     `SELECT t.*, u.display_name AS assignee_display_name,
+            u.user_type AS assignee_user_type
+     FROM ticket t
+     LEFT JOIN "user" u ON u.user_id = t.assignee_id
+     WHERE t.project_id = $1
+     ORDER BY t.number`,
+    [projectId],
+  )
+}
+
+export async function listBoardTickets(
+  projectId: number,
+): Promise<BoardTicket[]> {
+  return query<BoardTicket>(
+    `SELECT t.ticket_id, t.project_id, t.number, t.title, t.status, t.priority,
+            t.creator_id, t.assignee_id, t.parent_ticket_id, t.created_at, t.updated_at,
+            u.display_name AS assignee_display_name,
             u.user_type AS assignee_user_type
      FROM ticket t
      LEFT JOIN "user" u ON u.user_id = t.assignee_id

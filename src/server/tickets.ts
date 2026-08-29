@@ -185,3 +185,22 @@ export const postComment = createServerFn({ method: 'POST' })
       return { error: 'That ticket is not yours to comment on.' }
     }
   })
+
+export const changeTicketStatus = createServerFn({ method: 'POST' })
+  .validator(
+    (data: { key: string; number: number; status: TicketStatus }) => data,
+  )
+  .handler(async ({ data }) => {
+    try {
+      const { ticket } = await requireTicket(data.key, data.number)
+      await updateTicket({
+        ticketId: ticket.ticket_id,
+        status: data.status,
+      })
+      return { error: null }
+    } catch (err) {
+      if (!(err instanceof NotAllowed)) throw err
+      setResponseStatus(403)
+      return { error: 'That ticket is not yours to change.' }
+    }
+  })

@@ -10,7 +10,11 @@ import AssigneeChip from '#/components/AssigneeChip.tsx'
 
 import NewTicket from '#/components/NewTicket.tsx'
 import type { TicketWithAssignee } from '#/domain/ticket.ts'
-import { listBoardTickets, listMembers } from '#/server/tickets.ts'
+import {
+  changeTicketStatus,
+  listBoardTickets,
+  listMembers,
+} from '#/server/tickets.ts'
 import type { TicketStatus } from '#/shared/values.ts'
 
 const COLUMNS: TicketStatus[] = [
@@ -102,8 +106,42 @@ function Column({
   projectKey: string
   tickets: TicketWithAssignee[]
 }) {
+  const router = useRouter()
+  const [isDragOver, setIsDragOver] = useState(false)
+
+  const handleDragOver = (event: React.DragEvent<HTMLElement>) => {
+    event.preventDefault()
+    event.dataTransfer.dropEffect = 'move'
+    setIsDragOver(true)
+  }
+
+  const handleDragLeave = () => {
+    setIsDragOver(false)
+  }
+
+  const handleDrop = async (event: React.DragEvent<HTMLElement>) => {
+    event.preventDefault()
+    setIsDragOver(false)
+
+    const data = event.dataTransfer.getData('application/json')
+    if (!data) return
+
+    const { ticketNumber } = JSON.parse(data)
+    if (ticketNumber === undefined) return
+
+    await changeTicketStatus({
+      data: { key: projectKey, number: ticketNumber, status },
+    })
+    await router.invalidate()
+  }
+
   return (
-    <section className="w-56 shrink-0">
+    <section
+      className={`w-56 shrink-0 rounded p-3 ${isDragOver ? 'bg-blue-50' : ''}`}
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
+    >
       <h2 className="mb-3 text-xs font-semibold tracking-wide text-neutral-500 uppercase">
         {status}
       </h2>
@@ -130,11 +168,21 @@ function Card({
   ticket: TicketWithAssignee
   projectKey: string
 }) {
+  const handleDragStart = (event: React.DragEvent<HTMLAnchorElement>) => {
+    event.dataTransfer.effectAllowed = 'move'
+    event.dataTransfer.setData(
+      'application/json',
+      JSON.stringify({ ticketNumber: ticket.number }),
+    )
+  }
+
   return (
     <Link
       to="/projects/$key/tickets/$number"
       params={{ key: projectKey, number: String(ticket.number) }}
-      className="block rounded border border-neutral-200 bg-white p-3 hover:border-neutral-400"
+      className="block rounded border border-neutral-200 bg-white p-3 hover:border-neutral-400 cursor-grab active:cursor-grabbing"
+      draggable
+      onDragStart={handleDragStart}
     >
       <p className="font-mono text-xs text-neutral-500">
         {projectKey}-{ticket.number}

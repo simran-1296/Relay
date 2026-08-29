@@ -1,7 +1,10 @@
-import { Link, createFileRoute } from '@tanstack/react-router'
+import { Link, createFileRoute, useRouter } from '@tanstack/react-router'
+import { useState } from 'react'
 
+import AgentForm from '#/components/AgentForm.tsx'
 import AssigneeChip from '#/components/AssigneeChip.tsx'
 import { listAgents } from '#/server/agents.ts'
+import type { ProjectAgent } from '#/domain/project.ts'
 
 export const Route = createFileRoute('/projects/$key/agents')({
   component: Agents,
@@ -11,18 +14,54 @@ export const Route = createFileRoute('/projects/$key/agents')({
 function Agents() {
   const agents = Route.useLoaderData()
   const { key } = Route.useParams()
+  const router = useRouter()
+
+  const [showForm, setShowForm] = useState(false)
+  const [editingAgent, setEditingAgent] = useState<ProjectAgent | undefined>(
+    undefined,
+  )
+
+  function handleCreateClick() {
+    setEditingAgent(undefined)
+    setShowForm(true)
+  }
+
+  function handleEditClick(agent: ProjectAgent) {
+    setEditingAgent(agent)
+    setShowForm(true)
+  }
+
+  function handleFormClose() {
+    setShowForm(false)
+    setEditingAgent(undefined)
+  }
+
+  async function handleFormSaved() {
+    setShowForm(false)
+    setEditingAgent(undefined)
+    await router.invalidate()
+  }
 
   return (
     <main className="px-6 py-6">
-      <h1 className="text-xl font-semibold">Agents</h1>
+      <div className="flex items-center justify-between">
+        <h1 className="text-xl font-semibold">Agents</h1>
+        <button
+          onClick={handleCreateClick}
+          className="rounded bg-neutral-900 px-3 py-1.5 text-sm text-white hover:bg-neutral-800"
+        >
+          Create agent
+        </button>
+      </div>
 
-      <table className="mt-6 w-full max-w-3xl text-sm">
+      <table className="mt-6 w-full max-w-4xl text-sm">
         <thead>
           <tr className="text-left text-xs tracking-wide text-neutral-500 uppercase">
             <th className="pb-2 font-semibold">Name</th>
             <th className="pb-2 font-semibold">Model</th>
             <th className="pb-2 font-semibold">Status</th>
             <th className="pb-2 font-semibold">Last run</th>
+            <th className="pb-2 font-semibold">Actions</th>
           </tr>
         </thead>
         <tbody>
@@ -61,6 +100,14 @@ function Agents() {
                   '—'
                 )}
               </td>
+              <td className="py-2">
+                <button
+                  onClick={() => handleEditClick(agent)}
+                  className="text-sm text-blue-600 hover:underline"
+                >
+                  Edit
+                </button>
+              </td>
             </tr>
           ))}
         </tbody>
@@ -70,6 +117,15 @@ function Agents() {
         An agent is a user account. It has no password and cannot log in. It
         acts only through the run pipeline.
       </p>
+
+      {showForm && (
+        <AgentForm
+          projectKey={key}
+          agent={editingAgent}
+          onClose={handleFormClose}
+          onSaved={handleFormSaved}
+        />
+      )}
     </main>
   )
 }

@@ -1,9 +1,10 @@
-// The agents roster. Read-only: profiles are created by the seed script, and the form
-// that would create them is agent backlog instead of hand-built work.
+// The agents roster and forms to create and edit agent profiles.
 
 import { createServerFn } from '@tanstack/react-start'
+import { setResponseStatus } from '@tanstack/react-start/server'
 
 import { NotAllowed } from '#/domain/errors.ts'
+import { createAgent, updateAgent } from '#/domain/agent.ts'
 import { getProjectForUser, listAgentsForProject } from '#/domain/project.ts'
 import { requireSessionUser } from '#/server/current-user.ts'
 
@@ -17,4 +18,84 @@ export const listAgents = createServerFn()
     }
 
     return listAgentsForProject(project.project_id)
+  })
+
+export const createAgentProfile = createServerFn({ method: 'POST' })
+  .validator(
+    (data: {
+      projectKey: string
+      username: string
+      displayName: string
+      model: string
+      instructions: string
+      turnLimit: number
+      tokenBudget: number
+      isActive: boolean
+    }) => data,
+  )
+  .handler(async ({ data }) => {
+    const user = await requireSessionUser()
+    try {
+      await createAgent({
+        projectKey: data.projectKey,
+        userId: user.user_id,
+        username: data.username,
+        displayName: data.displayName,
+        model: data.model,
+        instructions: data.instructions,
+        turnLimit: data.turnLimit,
+        tokenBudget: data.tokenBudget,
+        isActive: data.isActive,
+      })
+      return { error: null }
+    } catch (err) {
+      if (err instanceof NotAllowed) {
+        setResponseStatus(403)
+        return { error: 'Only a project lead can create agents.' }
+      }
+      if (
+        err instanceof Error &&
+        err.message.includes('duplicate key value violates unique constraint')
+      ) {
+        return { error: 'Username is already in use.' }
+      }
+      throw err
+    }
+  })
+
+export const updateAgentProfile = createServerFn({ method: 'POST' })
+  .validator(
+    (data: {
+      projectKey: string
+      agentId: number
+      displayName: string
+      model: string
+      instructions: string
+      turnLimit: number
+      tokenBudget: number
+      isActive: boolean
+    }) => data,
+  )
+  .handler(async ({ data }) => {
+    const user = await requireSessionUser()
+    try {
+      await updateAgent({
+        projectKey: data.projectKey,
+        userId: user.user_id,
+        agentId: data.agentId,
+        displayName: data.displayName,
+        model: data.model,
+        instructions: data.instructions,
+        turnLimit: data.turnLimit,
+        tokenBudget: data.tokenBudget,
+        isActive: data.isActive,
+      })
+      return { error: null }
+    } catch (err) {
+      if (err instanceof NotAllowed) {
+        setResponseStatus(403)
+        return { error: 'Only a project lead can update agents.' }
+      }
+      throw err
+    }
   })

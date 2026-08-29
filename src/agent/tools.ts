@@ -58,7 +58,11 @@ const listFiles: Tool = {
   async run(input, workspace) {
     const { path: sub } = listFiles.schema.parse(input) as { path?: string }
     const dir = resolveInside(workspace, sub ?? '.')
-    return truncate((await walk(path.resolve(workspace), dir)).join('\n'))
+    const files = await walk(path.resolve(workspace), dir)
+    if (files.length === 0) {
+      return `no files found under ${sub ?? '.'}`
+    }
+    return truncate(files.join('\n'))
   },
 }
 
@@ -94,6 +98,9 @@ const search: Tool = {
       contents.split('\n').forEach((line, index) => {
         if (line.includes(query)) hits.push(`${file}:${index + 1}: ${line}`)
       })
+    }
+    if (hits.length === 0) {
+      return `no matches for "${query}" under ${sub ?? '.'}`
     }
     return truncate(hits.join('\n'))
   },

@@ -4,6 +4,7 @@
 
 import { Link } from '@tanstack/react-router'
 
+import { describeFailureReason } from '#/shared/failureReasons.ts'
 import type { AgentRunRow } from '#/shared/rows.ts'
 
 function elapsed(from: Date, to: Date): string {
@@ -100,8 +101,8 @@ export default function RunPanel({
       {/* The reason is on the face of the panel instead of buried in the log, because a
           person needs to know a run stopped on a cap instead of on a bug. */}
       {run.failure_reason ? (
-        <p className="font-mono text-xs text-neutral-700">
-          {run.failure_reason}
+        <p className="text-xs text-neutral-700">
+          {describeFailureReason(run.failure_reason)}
         </p>
       ) : null}
 

@@ -9,7 +9,7 @@ import { useEffect, useState } from 'react'
 import AssigneeChip from '#/components/AssigneeChip.tsx'
 
 import NewTicket from '#/components/NewTicket.tsx'
-import type { TicketWithAssignee } from '#/domain/ticket.ts'
+import type { BoardTicket } from '#/domain/ticket.ts'
 import { listBoardTickets, listMembers } from '#/server/tickets.ts'
 import type { TicketStatus } from '#/shared/values.ts'
 
@@ -56,6 +56,16 @@ function Board() {
       ? tickets
       : tickets.filter((ticket) => ticket.assignee_id === assigneeFilter)
 
+  // Grouped once per render instead of once per column, so drawing six columns is one
+  // pass over the tickets rather than six. The filter runs first, so a hidden ticket
+  // never reaches a column.
+  const byStatus = new Map<TicketStatus, BoardTicket[]>()
+  for (const ticket of visibleTickets) {
+    const bucket = byStatus.get(ticket.status)
+    if (bucket) bucket.push(ticket)
+    else byStatus.set(ticket.status, [ticket])
+  }
+
   return (
     <main className="px-6 py-6">
       <div className="mb-4 flex items-center justify-between gap-4">
@@ -98,9 +108,7 @@ function Board() {
             key={status}
             status={status}
             projectKey={project.key}
-            tickets={visibleTickets.filter(
-              (ticket) => ticket.status === status,
-            )}
+            tickets={byStatus.get(status) ?? []}
           />
         ))}
       </div>
@@ -127,7 +135,7 @@ function Column({
 }: {
   status: TicketStatus
   projectKey: string
-  tickets: TicketWithAssignee[]
+  tickets: BoardTicket[]
 }) {
   return (
     <section className="w-56 shrink-0">
@@ -154,7 +162,7 @@ function Card({
   ticket,
   projectKey,
 }: {
-  ticket: TicketWithAssignee
+  ticket: BoardTicket
   projectKey: string
 }) {
   return (

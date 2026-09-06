@@ -21,7 +21,7 @@ import {
   assignTicket,
   createTicket,
   getTicketByNumber,
-  listTickets,
+  listBoardTickets as listBoardTicketsForProject,
   updateTicket,
 } from '#/domain/ticket.ts'
 import { requireSessionUser } from '#/server/current-user.ts'
@@ -54,7 +54,7 @@ export const listBoardTickets = createServerFn()
     if (!project)
       throw new NotAllowed(`user ${user.user_id} cannot reach ${key}`)
 
-    return listTickets(project.project_id)
+    return listBoardTicketsForProject(project.project_id)
   })
 
 export const loadTicket = createServerFn()

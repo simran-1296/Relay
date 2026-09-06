@@ -6,6 +6,7 @@ import { setResponseStatus } from '@tanstack/react-start/server'
 
 import { addComment, listComments } from '#/domain/comment.ts'
 import {
+  AgentInactive,
   InvalidComment,
   InvalidTicket,
   NotAllowed,
@@ -166,6 +167,10 @@ export const setAssignee = createServerFn({ method: 'POST' })
       if (err instanceof RunAlreadyActive) {
         setResponseStatus(409)
         return { error: 'That ticket already has a run in progress.' }
+      }
+      if (err instanceof AgentInactive) {
+        setResponseStatus(409)
+        return { error: 'That agent is not active.' }
       }
       if (!(err instanceof NotAllowed)) throw err
       setResponseStatus(403)

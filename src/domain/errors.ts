@@ -19,3 +19,7 @@ export class InvalidComment extends Error {}
 // The username or email unique constraint refusing a registration. Named so the web
 // layer can show one message instead of the raw constraint violation.
 export class DuplicateAccount extends Error {}
+
+// Refuses an assignment to an agent whose profile is switched off. Separate from
+// NotAllowed because this is about the agent's state, not the caller's permission.
+export class AgentInactive extends Error {}

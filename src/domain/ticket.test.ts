@@ -12,6 +12,7 @@ import { createProject } from '#/domain/project.ts'
 import {
   createTicket,
   getTicketByNumber,
+  listTickets,
   updateTicket,
 } from '#/domain/ticket.ts'
 import type { ProjectRow, UserRow } from '#/shared/rows.ts'
@@ -127,4 +128,63 @@ test('updateTicket changes only the fields it is given', async (t) => {
   assert.ok(reloaded)
   assert.equal(reloaded.status, 'In Review')
   assert.equal(reloaded.creator_display_name, 'Update test')
+})
+
+test('listTickets orders by priority then by number', async (t) => {
+  const suffix = Date.now()
+  const creator = await queryOne<UserRow>(
+    `INSERT INTO "user" (username, email, display_name, user_type)
+     VALUES ($1, $2, 'Order test', 'human')
+     RETURNING *`,
+    [`ord-${suffix}`, `ord-${suffix}@relay.test`],
+  )
+  const project = await createProject({
+    name: 'Order test',
+    key: `ord${suffix}`,
+    createdBy: creator.user_id,
+  })
+
+  t.after(async () => {
+    await query('DELETE FROM ticket WHERE project_id = $1', [
+      project.project_id,
+    ])
+    await query('DELETE FROM project_membership WHERE project_id = $1', [
+      project.project_id,
+    ])
+    await query('DELETE FROM project WHERE project_id = $1', [
+      project.project_id,
+    ])
+    await query('DELETE FROM "user" WHERE user_id = $1', [creator.user_id])
+  })
+
+  const none = await createTicket({
+    projectId: project.project_id,
+    title: 'Raised early, no priority',
+    priority: 'None',
+    creatorId: creator.user_id,
+  })
+  const urgent = await createTicket({
+    projectId: project.project_id,
+    title: 'Raised late, urgent',
+    priority: 'Urgent',
+    creatorId: creator.user_id,
+  })
+  const highFirst = await createTicket({
+    projectId: project.project_id,
+    title: 'High, earlier of the two',
+    priority: 'High',
+    creatorId: creator.user_id,
+  })
+  const highSecond = await createTicket({
+    projectId: project.project_id,
+    title: 'High, later of the two',
+    priority: 'High',
+    creatorId: creator.user_id,
+  })
+
+  const tickets = await listTickets(project.project_id)
+  assert.deepEqual(
+    tickets.map((ticket) => ticket.ticket_id),
+    [urgent.ticket_id, highFirst.ticket_id, highSecond.ticket_id, none.ticket_id],
+  )
 })

@@ -196,6 +196,8 @@ export interface TicketWithAssignee extends TicketRow {
   assignee_user_type: UserType | null
 }
 
+// The board groups by status client-side, so ordering here only has to satisfy each
+// column: priority high to low, then ticket number to break ties.
 export async function listTickets(
   projectId: number,
 ): Promise<TicketWithAssignee[]> {
@@ -205,7 +207,14 @@ export async function listTickets(
      FROM ticket t
      LEFT JOIN "user" u ON u.user_id = t.assignee_id
      WHERE t.project_id = $1
-     ORDER BY t.number`,
+     ORDER BY CASE t.priority
+                WHEN 'Urgent' THEN 0
+                WHEN 'High' THEN 1
+                WHEN 'Medium' THEN 2
+                WHEN 'Low' THEN 3
+                WHEN 'None' THEN 4
+              END,
+              t.number`,
     [projectId],
   )
 }

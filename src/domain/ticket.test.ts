@@ -185,6 +185,11 @@ test('listTickets orders by priority then by number', async (t) => {
   const tickets = await listTickets(project.project_id)
   assert.deepEqual(
     tickets.map((ticket) => ticket.ticket_id),
-    [urgent.ticket_id, highFirst.ticket_id, highSecond.ticket_id, none.ticket_id],
+    [
+      urgent.ticket_id,
+      highFirst.ticket_id,
+      highSecond.ticket_id,
+      none.ticket_id,
+    ],
   )
 })

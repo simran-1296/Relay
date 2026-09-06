@@ -59,7 +59,9 @@ function RunDetail() {
       <div className="mt-4 grid gap-x-8 gap-y-1 text-sm sm:grid-cols-2">
         <Field label="Status">
           {stopping ? 'Cancelling' : run.status}
-          {run.failure_reason ? ` / ${describeFailureReason(run.failure_reason)}` : ''}
+          {run.failure_reason
+            ? ` / ${describeFailureReason(run.failure_reason)}`
+            : ''}
         </Field>
         <Field label="Started">{time(run.started_at)}</Field>
         <Field label="Branch">{run.branch_name ?? 'none'}</Field>

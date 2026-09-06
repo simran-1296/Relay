@@ -34,22 +34,16 @@ async function setUp(suffix: number) {
   return { creator, project, ticket }
 }
 
-async function tearDown(
-  creator: UserRow,
-  project: { project_id: number },
-) {
-  await query('DELETE FROM comment WHERE ticket_id IN (SELECT ticket_id FROM ticket WHERE project_id = $1)', [
-    project.project_id,
-  ])
-  await query('DELETE FROM ticket WHERE project_id = $1', [
-    project.project_id,
-  ])
+async function tearDown(creator: UserRow, project: { project_id: number }) {
+  await query(
+    'DELETE FROM comment WHERE ticket_id IN (SELECT ticket_id FROM ticket WHERE project_id = $1)',
+    [project.project_id],
+  )
+  await query('DELETE FROM ticket WHERE project_id = $1', [project.project_id])
   await query('DELETE FROM project_membership WHERE project_id = $1', [
     project.project_id,
   ])
-  await query('DELETE FROM project WHERE project_id = $1', [
-    project.project_id,
-  ])
+  await query('DELETE FROM project WHERE project_id = $1', [project.project_id])
   await query('DELETE FROM "user" WHERE user_id = $1', [creator.user_id])
 }
 

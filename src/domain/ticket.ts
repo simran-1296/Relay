@@ -3,7 +3,7 @@
 
 import type { PoolClient } from 'pg'
 import { pool, query } from '#/db/pool.ts'
-import { InvalidTicket } from '#/domain/errors.ts'
+import { AgentInactive, InvalidTicket } from '#/domain/errors.ts'
 import { createRunForAssignment } from '#/domain/run.ts'
 import type { AgentRunRow, TicketRow } from '#/shared/rows.ts'
 import type { TicketPriority, TicketStatus, UserType } from '#/shared/values.ts'
@@ -34,20 +34,29 @@ async function runForAssignee(
   assigneeId: number | null,
 ): Promise<AgentRunRow | null> {
   if (assigneeId === null) return null
-  const { rows } = await client.query<{ user_type: UserType }>(
-    'SELECT user_type FROM "user" WHERE user_id = $1',
+  const { rows } = await client.query<{
+    user_type: UserType
+    is_active: boolean | null
+  }>(
+    `SELECT u.user_type, p.is_active
+     FROM "user" u
+     LEFT JOIN agent_profile p ON p.user_id = u.user_id
+     WHERE u.user_id = $1`,
     [assigneeId],
   )
   const assignee = rows[0]
   if (!assignee) throw new Error(`user ${assigneeId} not found`)
   if (assignee.user_type !== 'agent') return null
+  if (assignee.is_active === false)
+    throw new AgentInactive(`agent ${assigneeId} is not active`)
   return createRunForAssignment(client, ticketId, assigneeId)
 }
 
 export async function createTicket(
   input: CreateTicketInput,
 ): Promise<TicketRow> {
-  if (input.title.length > MAX_TITLE_LENGTH)
+  const title = input.title.trim()
+  if (title.length > MAX_TITLE_LENGTH)
     throw new InvalidTicket(
       `title must be ${MAX_TITLE_LENGTH} characters or fewer`,
     )
@@ -78,7 +87,7 @@ export async function createTicket(
       [
         input.projectId,
         number,
-        input.title,
+        title,
         input.description ?? null,
         input.status ?? null,
         input.priority ?? 'None',
@@ -196,11 +205,40 @@ export interface TicketWithAssignee extends TicketRow {
   assignee_user_type: UserType | null
 }
 
+// The board card never shows description, so it is left out here rather than pulled
+// with t.* and thrown away, which was the cost that grew with every ticket in a project.
+export type BoardTicket = Omit<TicketWithAssignee, 'description'>
+
+// The board groups by status client-side, so ordering here only has to satisfy each
+// column: priority high to low, then ticket number to break ties.
 export async function listTickets(
   projectId: number,
 ): Promise<TicketWithAssignee[]> {
   return query<TicketWithAssignee>(
     `SELECT t.*, u.display_name AS assignee_display_name,
+            u.user_type AS assignee_user_type
+     FROM ticket t
+     LEFT JOIN "user" u ON u.user_id = t.assignee_id
+     WHERE t.project_id = $1
+     ORDER BY CASE t.priority
+                WHEN 'Urgent' THEN 0
+                WHEN 'High' THEN 1
+                WHEN 'Medium' THEN 2
+                WHEN 'Low' THEN 3
+                WHEN 'None' THEN 4
+              END,
+              t.number`,
+    [projectId],
+  )
+}
+
+export async function listBoardTickets(
+  projectId: number,
+): Promise<BoardTicket[]> {
+  return query<BoardTicket>(
+    `SELECT t.ticket_id, t.project_id, t.number, t.title, t.status, t.priority,
+            t.creator_id, t.assignee_id, t.parent_ticket_id, t.created_at, t.updated_at,
+            u.display_name AS assignee_display_name,
             u.user_type AS assignee_user_type
      FROM ticket t
      LEFT JOIN "user" u ON u.user_id = t.assignee_id

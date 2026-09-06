@@ -7,6 +7,7 @@ import {
 } from '@tanstack/react-router'
 
 import { getSessionUser, logOut } from '#/server/auth.ts'
+import { RelayMark } from '#/components/RelayMark.tsx'
 
 // Guarding here rather than on each page means a new screen under /projects is signed
 // in by default, instead of being exposed by someone forgetting to add a guard.
@@ -31,7 +32,8 @@ function ProjectsLayout() {
   return (
     <div className="min-h-screen">
       <header className="flex items-center justify-between border-b border-neutral-200 px-6 py-3">
-        <Link to="/projects" className="font-semibold">
+        <Link to="/projects" className="flex items-center gap-2 font-semibold">
+          <RelayMark />
           Relay
         </Link>
         <div className="flex items-center gap-4 text-sm">

@@ -5,7 +5,13 @@ import { createServerFn } from '@tanstack/react-start'
 import { setResponseStatus } from '@tanstack/react-start/server'
 
 import { addComment, listComments } from '#/domain/comment.ts'
-import { InvalidTicket, NotAllowed, RunAlreadyActive } from '#/domain/errors.ts'
+import {
+  AgentInactive,
+  InvalidComment,
+  InvalidTicket,
+  NotAllowed,
+  RunAlreadyActive,
+} from '#/domain/errors.ts'
 import { getProjectForUser, listProjectMembers } from '#/domain/project.ts'
 import {
   activeRunForTicket,
@@ -16,7 +22,7 @@ import {
   assignTicket,
   createTicket,
   getTicketByNumber,
-  listTickets,
+  listBoardTickets as listBoardTicketsForProject,
   updateTicket,
 } from '#/domain/ticket.ts'
 import { requireSessionUser } from '#/server/current-user.ts'
@@ -49,7 +55,7 @@ export const listBoardTickets = createServerFn()
     if (!project)
       throw new NotAllowed(`user ${user.user_id} cannot reach ${key}`)
 
-    return listTickets(project.project_id)
+    return listBoardTicketsForProject(project.project_id)
   })
 
 export const loadTicket = createServerFn()
@@ -162,6 +168,10 @@ export const setAssignee = createServerFn({ method: 'POST' })
         setResponseStatus(409)
         return { error: 'That ticket already has a run in progress.' }
       }
+      if (err instanceof AgentInactive) {
+        setResponseStatus(409)
+        return { error: 'That agent is not active.' }
+      }
       if (!(err instanceof NotAllowed)) throw err
       setResponseStatus(403)
       return { error: 'That ticket is not yours to assign.' }
@@ -180,6 +190,10 @@ export const postComment = createServerFn({ method: 'POST' })
       })
       return { error: null }
     } catch (err) {
+      if (err instanceof InvalidComment) {
+        setResponseStatus(400)
+        return { error: 'Comment must not be empty.' }
+      }
       if (!(err instanceof NotAllowed)) throw err
       setResponseStatus(403)
       return { error: 'That ticket is not yours to comment on.' }

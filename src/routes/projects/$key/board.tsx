@@ -40,6 +40,7 @@ function Board() {
   // Cancelled is irrelevant but has to stay reachable, so it collapses rather
   // than being filtered out.
   const [showCancelled, setShowCancelled] = useState(false)
+  const [assigneeFilter, setAssigneeFilter] = useState<number | null>(null)
 
   useEffect(() => {
     const timer = setInterval(() => router.invalidate(), POLL_MS)
@@ -50,21 +51,45 @@ function Board() {
     ? COLUMNS
     : COLUMNS.filter((status) => status !== 'Cancelled')
 
+  const visibleTickets =
+    assigneeFilter === null
+      ? tickets
+      : tickets.filter((ticket) => ticket.assignee_id === assigneeFilter)
+
   return (
     <main className="px-6 py-6">
-      <div className="mb-4 flex items-center justify-end gap-4">
-        <button
-          onClick={() => setCreating(true)}
-          className="rounded bg-neutral-900 px-3 py-1.5 text-sm text-white"
+      <div className="mb-4 flex items-center justify-between gap-4">
+        <select
+          value={assigneeFilter ?? ''}
+          onChange={(event) =>
+            setAssigneeFilter(
+              event.target.value === '' ? null : Number(event.target.value),
+            )
+          }
+          className="rounded border border-neutral-300 px-3 py-1.5 text-sm"
         >
-          + New ticket
-        </button>
-        <button
-          onClick={() => setShowCancelled(!showCancelled)}
-          className="text-sm text-neutral-500 underline"
-        >
-          {showCancelled ? 'Hide cancelled' : 'Show cancelled'}
-        </button>
+          <option value="">Everyone</option>
+          {members.map((member) => (
+            <option key={member.user_id} value={member.user_id}>
+              {member.display_name}
+            </option>
+          ))}
+        </select>
+
+        <div className="flex items-center gap-4">
+          <button
+            onClick={() => setCreating(true)}
+            className="rounded bg-neutral-900 px-3 py-1.5 text-sm text-white"
+          >
+            + New ticket
+          </button>
+          <button
+            onClick={() => setShowCancelled(!showCancelled)}
+            className="text-sm text-neutral-500 underline"
+          >
+            {showCancelled ? 'Hide cancelled' : 'Show cancelled'}
+          </button>
+        </div>
       </div>
 
       <div className="flex gap-4 overflow-x-auto">
@@ -73,7 +98,9 @@ function Board() {
             key={status}
             status={status}
             projectKey={project.key}
-            tickets={tickets.filter((ticket) => ticket.status === status)}
+            tickets={visibleTickets.filter(
+              (ticket) => ticket.status === status,
+            )}
           />
         ))}
       </div>

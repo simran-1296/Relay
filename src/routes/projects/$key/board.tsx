@@ -5,12 +5,13 @@ import {
   useRouter,
 } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
+import type { DragEvent } from 'react'
 
 import AssigneeChip from '#/components/AssigneeChip.tsx'
 
 import NewTicket from '#/components/NewTicket.tsx'
 import type { BoardTicket } from '#/domain/ticket.ts'
-import { listBoardTickets, listMembers } from '#/server/tickets.ts'
+import { listBoardTickets, listMembers, saveTicket } from '#/server/tickets.ts'
 import type { TicketStatus } from '#/shared/values.ts'
 
 const COLUMNS: TicketStatus[] = [
@@ -50,6 +51,14 @@ function Board() {
   const columns = showCancelled
     ? COLUMNS
     : COLUMNS.filter((status) => status !== 'Cancelled')
+
+  async function moveTicket(ticket: BoardTicket, status: TicketStatus) {
+    if (ticket.status === status) return
+    await saveTicket({
+      data: { key: project.key, number: ticket.number, status },
+    })
+    await router.invalidate()
+  }
 
   const visibleTickets =
     assigneeFilter === null
@@ -109,6 +118,7 @@ function Board() {
             status={status}
             projectKey={project.key}
             tickets={byStatus.get(status) ?? []}
+            onDropTicket={moveTicket}
           />
         ))}
       </div>
@@ -132,19 +142,41 @@ function Column({
   status,
   projectKey,
   tickets,
+  onDropTicket,
 }: {
   status: TicketStatus
   projectKey: string
   tickets: BoardTicket[]
+  onDropTicket: (ticket: BoardTicket, status: TicketStatus) => void
 }) {
+  const [dragOver, setDragOver] = useState(false)
+
   return (
-    <section className="w-56 shrink-0">
+    <section
+      className="w-56 shrink-0"
+      onDragOver={(event) => {
+        event.preventDefault()
+        setDragOver(true)
+      }}
+      onDragLeave={() => setDragOver(false)}
+      onDrop={(event) => {
+        event.preventDefault()
+        setDragOver(false)
+        const raw = event.dataTransfer.getData('application/json')
+        if (!raw) return
+        onDropTicket(JSON.parse(raw), status)
+      }}
+    >
       <h2 className="mb-3 text-xs font-semibold tracking-wide text-neutral-500 uppercase">
         {status}
       </h2>
 
       {tickets.length === 0 ? (
-        <p className="text-sm text-neutral-400">Nothing here</p>
+        <p
+          className={`text-sm ${dragOver ? 'text-neutral-600' : 'text-neutral-400'}`}
+        >
+          Nothing here
+        </p>
       ) : (
         <ul className="flex flex-col gap-2">
           {tickets.map((ticket) => (
@@ -165,10 +197,17 @@ function Card({
   ticket: BoardTicket
   projectKey: string
 }) {
+  function handleDragStart(event: DragEvent<HTMLAnchorElement>) {
+    event.dataTransfer.effectAllowed = 'move'
+    event.dataTransfer.setData('application/json', JSON.stringify(ticket))
+  }
+
   return (
     <Link
       to="/projects/$key/tickets/$number"
       params={{ key: projectKey, number: String(ticket.number) }}
+      draggable
+      onDragStart={handleDragStart}
       className="block rounded border border-neutral-200 bg-white p-3 hover:border-neutral-400"
     >
       <p className="font-mono text-xs text-neutral-500">

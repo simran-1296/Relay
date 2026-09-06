@@ -2,6 +2,7 @@
 // channel of its own.
 
 import { query, queryOne } from '#/db/pool.ts'
+import { InvalidComment } from '#/domain/errors.ts'
 import type { CommentRow } from '#/shared/rows.ts'
 import type { UserType } from '#/shared/values.ts'
 
@@ -12,6 +13,9 @@ export interface AddCommentInput {
 }
 
 export async function addComment(input: AddCommentInput): Promise<CommentRow> {
+  if (input.body.trim().length === 0)
+    throw new InvalidComment('comment body must not be empty or whitespace')
+
   return queryOne<CommentRow>(
     'INSERT INTO comment (ticket_id, author_id, body) VALUES ($1, $2, $3) RETURNING *',
     [input.ticketId, input.authorId, input.body],

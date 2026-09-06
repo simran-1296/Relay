@@ -8,3 +8,7 @@ export class InvalidTicket extends Error {}
 // One-active-run index refusing a second run on a ticket. Separate from NotAllowed
 // because it is a conflict, not a permission problem, and the picker shows it as a state.
 export class RunAlreadyActive extends Error {}
+
+// Raised before the insert, so a comment that is empty or only whitespace never
+// reaches the database.
+export class InvalidComment extends Error {}

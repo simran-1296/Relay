@@ -5,6 +5,9 @@ export class NotAllowed extends Error {}
 // Raised before the insert, so an over-long title never reaches the database.
 export class InvalidTicket extends Error {}
 
+// Raised before the insert or update, so an over-long description never reaches the database.
+export class InvalidProject extends Error {}
+
 // One-active-run index refusing a second run on a ticket. Separate from NotAllowed
 // because it is a conflict, not a permission problem, and the picker shows it as a state.
 export class RunAlreadyActive extends Error {}

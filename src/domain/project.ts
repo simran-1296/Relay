@@ -2,9 +2,11 @@
 // than a refusal.
 
 import { pool, query } from '#/db/pool.ts'
-import { NotAllowed } from '#/domain/errors.ts'
+import { InvalidProject, NotAllowed } from '#/domain/errors.ts'
 import type { ProjectRow } from '#/shared/rows.ts'
 import type { MembershipRole, UserType } from '#/shared/values.ts'
+
+const MAX_DESCRIPTION_LENGTH = 500
 
 export interface CreateProjectInput {
   name: string
@@ -20,6 +22,14 @@ export interface CreateProjectInput {
 export async function createProject(
   input: CreateProjectInput,
 ): Promise<ProjectRow> {
+  if (
+    input.description !== undefined &&
+    input.description.length > MAX_DESCRIPTION_LENGTH
+  )
+    throw new InvalidProject(
+      `description must be ${MAX_DESCRIPTION_LENGTH} characters or fewer`,
+    )
+
   // Uppercased here so every caller gets it and not just the form. The key is built into
   // ticket names like REL-1 and into branch names, and cannot be changed later.
   const key = input.key.trim().toUpperCase()
@@ -214,6 +224,46 @@ export async function updateProjectGithub(
       input.defaultBranch,
       input.githubTokenRef,
     ],
+  )
+  if (!project) throw new Error(`project ${input.key} not found`)
+  return project
+}
+
+export interface UpdateProjectDescriptionInput {
+  key: string
+  userId: number
+  description: string | null
+}
+
+export async function updateProjectDescription(
+  input: UpdateProjectDescriptionInput,
+): Promise<ProjectRow> {
+  if (
+    input.description !== null &&
+    input.description.length > MAX_DESCRIPTION_LENGTH
+  )
+    throw new InvalidProject(
+      `description must be ${MAX_DESCRIPTION_LENGTH} characters or fewer`,
+    )
+
+  const existing = await getProjectForUser(input.key, input.userId)
+  if (!existing) {
+    throw new NotAllowed(
+      `user ${input.userId} cannot reach project ${input.key}`,
+    )
+  }
+  if (existing.role !== 'lead') {
+    throw new NotAllowed(
+      `user ${input.userId} is not a lead on project ${input.key}`,
+    )
+  }
+
+  const [project] = await query<ProjectRow>(
+    `UPDATE project
+     SET description = $2
+     WHERE project_id = $1
+     RETURNING *`,
+    [existing.project_id, input.description],
   )
   if (!project) throw new Error(`project ${input.key} not found`)
   return project

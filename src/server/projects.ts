@@ -4,11 +4,12 @@
 import { createServerFn } from '@tanstack/react-start'
 import { setResponseStatus } from '@tanstack/react-start/server'
 
-import { NotAllowed } from '#/domain/errors.ts'
+import { InvalidProject, NotAllowed } from '#/domain/errors.ts'
 import {
   createProject,
   getProjectForUser,
   listProjectsForUser,
+  updateProjectDescription,
   updateProjectGithub,
 } from '#/domain/project.ts'
 import { requireSessionUser } from '#/server/current-user.ts'
@@ -30,6 +31,7 @@ export const addProject = createServerFn({ method: 'POST' })
     (data: {
       name: string
       key: string
+      description?: string
       githubOwner: string
       githubRepo: string
       defaultBranch: string
@@ -42,6 +44,7 @@ export const addProject = createServerFn({ method: 'POST' })
       const project = await createProject({
         name: data.name.trim(),
         key: data.key,
+        description: data.description?.trim() || undefined,
         githubOwner: data.githubOwner.trim() || undefined,
         githubRepo: data.githubRepo.trim() || undefined,
         defaultBranch: data.defaultBranch.trim() || undefined,
@@ -49,13 +52,42 @@ export const addProject = createServerFn({ method: 'POST' })
         createdBy: user.user_id,
       })
       return { key: project.key, error: null }
-    } catch {
-      // The only constraint someone can trip from this form is the unique key, and
+    } catch (err) {
+      if (err instanceof InvalidProject) {
+        setResponseStatus(400)
+        return {
+          key: null,
+          error: 'Description must be 500 characters or fewer.',
+        }
+      }
+      // The only other constraint someone can trip from this form is the unique key, and
       // unlike an account name there is nothing to be learned from saying so.
       return {
         key: null,
         error: `Project key ${data.key.trim().toUpperCase()} is already in use.`,
       }
+    }
+  })
+
+export const saveProjectDescription = createServerFn({ method: 'POST' })
+  .validator((data: { key: string; description: string }) => data)
+  .handler(async ({ data }) => {
+    const user = await requireSessionUser()
+    try {
+      await updateProjectDescription({
+        key: data.key,
+        userId: user.user_id,
+        description: data.description.trim() || null,
+      })
+      return { error: null }
+    } catch (err) {
+      if (err instanceof InvalidProject) {
+        setResponseStatus(400)
+        return { error: 'Description must be 500 characters or fewer.' }
+      }
+      if (!(err instanceof NotAllowed)) throw err
+      setResponseStatus(403)
+      return { error: 'Only a project lead can change these.' }
     }
   })
 

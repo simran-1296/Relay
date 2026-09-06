@@ -47,7 +47,8 @@ async function runForAssignee(
 export async function createTicket(
   input: CreateTicketInput,
 ): Promise<TicketRow> {
-  if (input.title.length > MAX_TITLE_LENGTH)
+  const title = input.title.trim()
+  if (title.length > MAX_TITLE_LENGTH)
     throw new InvalidTicket(
       `title must be ${MAX_TITLE_LENGTH} characters or fewer`,
     )
@@ -78,7 +79,7 @@ export async function createTicket(
       [
         input.projectId,
         number,
-        input.title,
+        title,
         input.description ?? null,
         input.status ?? null,
         input.priority ?? 'None',

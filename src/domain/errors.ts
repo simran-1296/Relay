@@ -15,3 +15,7 @@ export class RunAlreadyActive extends Error {}
 // Raised before the insert, so a comment that is empty or only whitespace never
 // reaches the database.
 export class InvalidComment extends Error {}
+
+// The username or email unique constraint refusing a registration. Named so the web
+// layer can show one message instead of the raw constraint violation.
+export class DuplicateAccount extends Error {}

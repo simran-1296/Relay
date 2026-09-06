@@ -117,7 +117,9 @@ test('worker_lost names the reason on the face of the panel', () => {
     }),
   )
 
-  expect(screen.getByText('worker_lost')).toBeTruthy()
+  expect(
+    screen.getByText('The worker running this task stopped responding'),
+  ).toBeTruthy()
   expect(screen.getByText('no heartbeat for 60s')).toBeTruthy()
 })
 
@@ -132,7 +134,7 @@ test('budget_exceeded shows the spend against the cap, not a bare number', () =>
     31402,
   )
 
-  expect(screen.getByText('budget_exceeded')).toBeTruthy()
+  expect(screen.getByText('The run used up its token budget')).toBeTruthy()
   expect(screen.getByText('31,402 of 30,000 tokens')).toBeTruthy()
 })
 
@@ -154,6 +156,8 @@ test('Cancelled reports the turn it stopped at and carries no failure reason', (
 
   expect(screen.getByText('Stopped at turn 4 of 20')).toBeTruthy()
   expect(screen.getByText('Ran 2m 31s, 4 turns')).toBeTruthy()
-  expect(screen.queryByText('worker_lost')).toBeNull()
+  expect(
+    screen.queryByText('The worker running this task stopped responding'),
+  ).toBeNull()
   expect(screen.queryByRole('button')).toBeNull()
 })

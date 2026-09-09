@@ -12,7 +12,7 @@
     "dev": "vite dev --port 3000",
     "generate-routes": "tsr generate",
     "build": "vite build",
-    "start": "node .output/server/index.mjs",
+    "start": "node render-start.js",
     "preview": "vite preview",
     "pretest": "node --env-file=.env --env-file=.env.test src/db/migrate.ts",
     "test": "node --env-file=.env --env-file=.env.test --test --test-concurrency=1",

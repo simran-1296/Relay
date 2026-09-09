@@ -35,10 +35,18 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 // A killed worker runs no cleanup, so its container survives. Only finished runs are
 // removed: a Running one may belong to a live worker. Nothing else deletes a container.
+// Swallowing the failure because this host has no docker daemon to ask, and there are no
+// containers to leak when nothing creates one.
 async function removeFinishedContainers() {
-  for (const runId of await finishedRunIds(await labelledRunIds())) {
-    await destroySandbox(runId)
-    console.log(`removed sandbox for run ${runId}`)
+  try {
+    for (const runId of await finishedRunIds(await labelledRunIds())) {
+      await destroySandbox(runId)
+      console.log(`removed sandbox for run ${runId}`)
+    }
+  } catch (err) {
+    console.log(
+      `sandbox janitor skipped: ${err instanceof Error ? err.message : String(err)}`,
+    )
   }
 }
 

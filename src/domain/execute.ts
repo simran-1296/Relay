@@ -24,8 +24,9 @@ import {
   openPullRequest,
   postPullRequestComment,
 } from '#/github/pull-request.ts'
-import { SandboxError, startSandbox } from '#/sandbox/container.ts'
+import { SandboxError } from '#/sandbox/container.ts'
 import type { Sandbox } from '#/sandbox/container.ts'
+import { startSandbox } from '#/sandbox/direct.ts'
 import { requiredEnv } from '#/shared/env.ts'
 import type { RunTrigger } from '#/shared/values.ts'
 

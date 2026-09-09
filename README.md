@@ -4,242 +4,75 @@ A project tracker where AI coding agents work alongside humans. Assigning a tick
 
 ## Requirements
 
-- Node, version pinned in `.tool-versions`
-- Docker, for the local Postgres instance
+- Node, version pinned in `.tool-versions`. Types are stripped natively, so there is no build step for the server or the worker
+- Docker, for the local Postgres instance and for the per-run agent sandbox
 
 ## Setup
 
 ```
 npm install
-cp .env.example .env
 docker compose up -d
+docker compose exec postgres createdb -U relay relay_test
 ```
+
+The compose file creates one database. The test suite uses a second one so that tests which mutate rows never touch development data, and nothing here creates it, hence the `createdb` above.
+
+Then write the two environment files by hand. Copy `.env.example` to `.env` and fill in the values, and create `.env.test` beside it holding one line:
+
+```
+DATABASE_URL=postgres://relay:relay@localhost:5432/relay_test
+```
+
+Finally apply the migrations and, if you want something to look at, load the sample data:
+
+```
+npm run migrate
+npm run seed
+```
+
+The seed creates a project with key `REL`, tickets across every status and runs in each terminal state. The human user it creates is `hooman`, whose password is set in `src/db/seed.ts`.
 
 ## Running
 
 ```
-npm run dev          # web app
-npm run worker       # worker process
-npm run test:server  # domain and worker tests, node's built-in test runner
+npm run dev          # web app on port 3000
+npm run worker       # worker process, in a second terminal
 ```
 
 ## Worker
 
 The worker polls for agent runs and processes them outside the web request cycle. Start one with `npm run worker`. You can run several worker processes at once against the same database to process runs concurrently.
 
----
+## Tests
 
-Welcome to your new TanStack Start app!
-
-# Getting Started
-
-To run this application:
-
-```bash
-npm install
-npm run dev
+```
+npm test             # server and worker, node's built-in test runner
+npm run test:web     # components, vitest
 ```
 
-# Building For Production
+`npm test` applies migrations to `relay_test` first, so the setup above has to have been done. Neither suite calls the Anthropic API: the agent loop talks to an interface, and the tests give it a client that replays a recorded transcript.
 
-To build this application for production:
+## Checks
 
-```bash
-npm run build
 ```
-
-## Testing
-
-This project uses [Vitest](https://vitest.dev/) for testing. You can run the tests with:
-
-```bash
-npm run test
-```
-
-## Styling
-
-This project uses [Tailwind CSS](https://tailwindcss.com/) for styling.
-
-### Removing Tailwind CSS
-
-If you prefer not to use Tailwind CSS:
-
-1. Remove the demo pages in `src/routes/demo/`
-2. Replace the Tailwind import in `src/styles.css` with your own styles
-3. Remove `tailwindcss()` from the plugins array in `vite.config.ts`
-4. Uninstall the packages: `npm install @tailwindcss/vite tailwindcss -D`
-
-## Linting & Formatting
-
-This project uses [eslint](https://eslint.org/) and [prettier](https://prettier.io/) for linting and formatting. Eslint is configured using [tanstack/eslint-config](https://tanstack.com/config/latest/docs/eslint). The following scripts are available:
-
-```bash
+npm run typecheck
 npm run lint
-npm run format
 npm run check
 ```
 
-## Deploy with Nitro
+Three scaffold files fail the prettier check on purpose and are left as generated: `.cta.json`, `prettier.config.js` and `src/styles.css`.
 
-This project uses Nitro as a generic server adapter, so it can run on any Node-compatible host.
+## Build
 
-```bash
+```
 npm run build
-node dist/server/index.mjs
+node .output/server/index.mjs
 ```
 
-The build output is a self-contained Node server. To deploy, push the `dist/` directory to your host (Render, Fly.io, your own VPS, etc.) and run the server command above.
+Nitro is the server adapter, so the output is a self-contained Node server that runs on any Node host. The worker is a separate process and is not part of that bundle.
 
-For host-specific presets (Vercel, Netlify, Cloudflare, AWS Lambda, etc.) and tuning, see https://v3.nitro.build/deploy.
+## Layout
 
-## Routing
+Routing is file-based under `src/routes`, and `src/routeTree.gen.ts` is generated from it by the router CLI rather than edited. `src/domain` holds the rules and is the only route into the run pipeline. `src/agent` is the model conversation, `src/sandbox` the container, `src/github` git and the pull requests, and `migrations` the numbered SQL files.
 
-This project uses [TanStack Router](https://tanstack.com/router) with file-based routing. Routes are managed as files in `src/routes`.
-
-### Adding A Route
-
-To add a new route to your application just add a new file in the `./src/routes` directory.
-
-TanStack will automatically generate the content of the route file for you.
-
-Now that you have two routes you can use a `Link` component to navigate between them.
-
-### Adding Links
-
-To use SPA (Single Page Application) navigation you will need to import the `Link` component from `@tanstack/react-router`.
-
-```tsx
-import { Link } from '@tanstack/react-router'
-```
-
-Then anywhere in your JSX you can use it like so:
-
-```tsx
-<Link to="/about">About</Link>
-```
-
-This will create a link that will navigate to the `/about` route.
-
-More information on the `Link` component can be found in the [Link documentation](https://tanstack.com/router/v1/docs/framework/react/api/router/linkComponent).
-
-### Using A Layout
-
-In the File Based Routing setup the layout is located in `src/routes/__root.tsx`. Anything you add to the root route will appear in all the routes. The route content will appear in the JSX where you render `{children}` in the `shellComponent`.
-
-Here is an example layout that includes a header:
-
-```tsx
-import { HeadContent, Scripts, createRootRoute } from '@tanstack/react-router'
-
-export const Route = createRootRoute({
-  head: () => ({
-    meta: [
-      { charSet: 'utf-8' },
-      { name: 'viewport', content: 'width=device-width, initial-scale=1' },
-      { title: 'My App' },
-    ],
-  }),
-  shellComponent: ({ children }) => (
-    <html lang="en">
-      <head>
-        <HeadContent />
-      </head>
-      <body>
-        <header>
-          <nav>
-            <Link to="/">Home</Link>
-            <Link to="/about">About</Link>
-          </nav>
-        </header>
-        {children}
-        <Scripts />
-      </body>
-    </html>
-  ),
-})
-```
-
-More information on layouts can be found in the [Layouts documentation](https://tanstack.com/router/latest/docs/framework/react/guide/routing-concepts#layouts).
-
-## Server Functions
-
-TanStack Start provides server functions that allow you to write server-side code that seamlessly integrates with your client components.
-
-```tsx
-import { createServerFn } from '@tanstack/react-start'
-
-const getServerTime = createServerFn({
-  method: 'GET',
-}).handler(async () => {
-  return new Date().toISOString()
-})
-
-// Use in a component
-function MyComponent() {
-  const [time, setTime] = useState('')
-
-  useEffect(() => {
-    getServerTime().then(setTime)
-  }, [])
-
-  return <div>Server time: {time}</div>
-}
-```
-
-## API Routes
-
-You can create API routes by using the `server` property in your route definitions:
-
-```tsx
-import { createFileRoute } from '@tanstack/react-router'
-import { json } from '@tanstack/react-start'
-
-export const Route = createFileRoute('/api/hello')({
-  server: {
-    handlers: {
-      GET: () => json({ message: 'Hello, World!' }),
-    },
-  },
-})
-```
-
-## Data Fetching
-
-There are multiple ways to fetch data in your application. You can use TanStack Query to fetch data from a server. But you can also use the `loader` functionality built into TanStack Router to load the data for a route before it's rendered.
-
-For example:
-
-```tsx
-import { createFileRoute } from '@tanstack/react-router'
-
-export const Route = createFileRoute('/people')({
-  loader: async () => {
-    const response = await fetch('https://swapi.dev/api/people')
-    return response.json()
-  },
-  component: PeopleComponent,
-})
-
-function PeopleComponent() {
-  const data = Route.useLoaderData()
-  return (
-    <ul>
-      {data.results.map((person) => (
-        <li key={person.name}>{person.name}</li>
-      ))}
-    </ul>
-  )
-}
-```
-
-Loaders simplify your data fetching logic dramatically. Check out more information in the [Loader documentation](https://tanstack.com/router/latest/docs/framework/react/guide/data-loading#loader-parameters).
-
-# Demo files
-
-Files prefixed with `demo` can be safely deleted. They are there to provide a starting point for you to play around with the features you've installed.
-
-# Learn More
-
-You can learn more about all of the offerings from TanStack in the [TanStack documentation](https://tanstack.com).
-
-For TanStack Start specific documentation, visit [TanStack Start](https://tanstack.com/start).
+`docs/framework/` holds two short notes on TanStack Start as this project uses it. They are committed because an agent has no network and the clone is all it can read.

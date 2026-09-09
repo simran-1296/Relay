@@ -8,6 +8,7 @@ import { useState } from 'react'
 import type { FormEvent } from 'react'
 
 import { getSessionUser, register } from '#/server/auth.ts'
+import { RelayMark } from '#/components/RelayMark.tsx'
 
 export const Route = createFileRoute('/register')({
   component: Register,
@@ -41,7 +42,10 @@ function Register() {
 
   return (
     <main className="mx-auto flex min-h-screen max-w-sm flex-col justify-center px-6">
-      <h1 className="mb-8 text-center text-2xl font-semibold">Relay</h1>
+      <h1 className="mb-8 flex items-center justify-center gap-2 text-2xl font-semibold">
+        <RelayMark />
+        Relay
+      </h1>
 
       <form onSubmit={handleSubmit} className="flex flex-col gap-4">
         <label className="flex flex-col gap-1 text-sm">

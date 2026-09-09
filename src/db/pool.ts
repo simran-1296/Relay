@@ -3,7 +3,18 @@
 
 import pg from 'pg'
 
-export const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL })
+// Managed postgres wants tls and presents a certificate this process has no root for.
+// Driven by its own variable rather than by sniffing the url, because a hosted connection
+// string does not reliably name the host it belongs to.
+const ssl =
+  process.env.DATABASE_SSL === 'true'
+    ? { rejectUnauthorized: false }
+    : undefined
+
+export const pool = new pg.Pool({
+  connectionString: process.env.DATABASE_URL,
+  ssl,
+})
 
 export async function query<T>(
   sql: string,
